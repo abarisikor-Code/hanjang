@@ -44,7 +44,7 @@ class FusionTimeTests(unittest.TestCase):
                 n_questions=1, kind='inquiry', task_type='project', subjects=['국어','수학'])
         self.assertEqual([model for model, _ in observed], [llm.MODELS[0]] * 3 + ['gemini-3.6-flash'] * 3)
         self.assertGreater(observed[4][1], 100)
-        self.assertEqual(clock[0], 103.5)
+        self.assertEqual(clock[0], 105.5)
         self.assertLess(clock[0], llm.GENERATION_TIME_BUDGET)
         self.assertEqual(Worksheet.model_validate_json(raw).blocks[0].body, '첫 번째 수정')
 

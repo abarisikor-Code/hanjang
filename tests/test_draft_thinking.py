@@ -2,7 +2,7 @@
 import json
 import unittest
 from unittest.mock import patch
-import httpx
+from http_compat import httpx, patch_send
 from worksheet_maker import llm, diagnostics
 from worksheet_maker.schema import Worksheet, Block
 from repair_fixtures import worksheet_patch
@@ -27,7 +27,7 @@ class DraftThinkingTests(unittest.TestCase):
                 json={'candidates':[{'content':{'parts':[{'text':reply}]}}]})
         client = llm._generation_client('offline-test-key')
         try:
-            with patch('httpx.Client.send', side_effect=send), patch.object(llm.time, 'sleep'), diagnostics.capture('1.5.6') as report:
+            with patch_send(side_effect=send), patch.object(llm.time, 'sleep'), diagnostics.capture('1.5.6') as report:
                 llm._generate_for_request(client, llm.MODELS[0], '가상 조건', request='', context='4학년',
                     n_questions=1, kind='inquiry', task_type='story', subjects=['수학','과학'])
         finally:

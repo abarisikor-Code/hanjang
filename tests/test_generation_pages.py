@@ -10,11 +10,12 @@ from streamlit.testing.v1 import AppTest
 from worksheet_maker import llm, diagnostics
 from worksheet_maker.schema import Block, Worksheet
 from repair_fixtures import worksheet_patch
+from http_compat import patch_send
 
 
 class GenerationPageTests(unittest.TestCase):
     def setUp(self):
-        self.network = patch('httpx.Client.send', side_effect=AssertionError('실제 통신 금지'))
+        self.network = patch_send(side_effect=AssertionError('실제 통신 금지'))
         self.send = self.network.start()
         self.addCleanup(self.network.stop)
 

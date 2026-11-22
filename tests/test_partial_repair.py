@@ -2,7 +2,7 @@ import copy
 import json
 import unittest
 from unittest.mock import patch
-import httpx
+from http_compat import httpx, patch_send
 
 from worksheet_maker import partial_repair, content_review, llm, activity
 from worksheet_maker.schema import Worksheet, Block
@@ -115,7 +115,7 @@ class PartialRepairTests(unittest.TestCase):
                     'parts': [{'text': json.dumps(result)}]}}]})
             client = llm._generation_client('offline-test-key')
             try:
-                with self.subTest(mode=mode), patch('httpx.Client.send', side_effect=send), llm.generation_budget():
+                with self.subTest(mode=mode), patch_send(side_effect=send), llm.generation_budget():
                     raw = llm._generate(client, llm.MODELS[0], '가상 부분 수정', [], partial_repair.schema(mode))
             finally:
                 client.close()

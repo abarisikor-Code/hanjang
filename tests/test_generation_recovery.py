@@ -2,7 +2,7 @@ import json
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
-import httpx
+from http_compat import httpx, patch_send
 
 from worksheet_maker import llm, diagnostics
 from worksheet_maker.schema import Worksheet, Block
@@ -29,7 +29,7 @@ class RecoveryTests(unittest.TestCase):
             return httpx.Response(200, json={'candidates':[{'content':{'parts':[{'text':text}]}}]}, request=request)
         client = llm._generation_client('offline-test-key')
         try:
-            with patch('httpx.Client.send', side_effect=send), patch.object(llm.time, 'sleep'):
+            with patch_send(side_effect=send), patch.object(llm.time, 'sleep'):
                 raw, _ = llm._generate_for_request(client, llm.MODELS[0], '가상 지시', request='', context='3학년', n_questions=1)
         finally:
             client.close()
@@ -126,7 +126,7 @@ class RecoveryTests(unittest.TestCase):
             return httpx.Response(200, request=request, json={'candidates':[{'content':{'parts':[{'text':'{"ok":true}'}]}}]})
         client = llm._generation_client('offline-key')
         try:
-            with patch('httpx.Client.send', side_effect=send), patch.object(llm.time, 'sleep'), llm.generation_budget():
+            with patch_send(side_effect=send), patch.object(llm.time, 'sleep'), llm.generation_budget():
                 llm._with_retry(llm.GENERATION_MODELS[:2], lambda model:llm._generate(client,model,'점검',[],{}))
                 llm._generate(client,llm.MODELS[0],'다음 일반 요청',[],{})
         finally:

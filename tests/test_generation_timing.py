@@ -3,7 +3,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
-import httpx
+from http_compat import httpx, patch_send
 
 from worksheet_maker import llm
 from worksheet_maker.schema import Block, Worksheet
@@ -95,7 +95,7 @@ class GenerationTimingTests(unittest.TestCase):
         request = httpx.Request('POST', 'https://example.invalid')
         payload = {'candidates': [{'content': {'parts': [{'text': '{"ok":true}'}], 'role': 'model'}}]}
         for response in [httpx.Response(200, json=payload, request=request), httpx.ReadTimeout('timed out')]:
-            with self.subTest(response=response), patch('httpx.Client.send') as send:
+            with self.subTest(response=response), patch_send() as send:
                 if isinstance(response, Exception):
                     send.side_effect = response
                 else:

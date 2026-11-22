@@ -3,7 +3,7 @@ import copy
 import json
 import unittest
 from unittest.mock import patch
-import httpx
+from http_compat import httpx, patch_send
 
 from worksheet_maker import activity, llm
 from worksheet_maker.schema import Block, Worksheet
@@ -53,7 +53,7 @@ class ContentReviewTests(unittest.TestCase):
     def test_generation_sdk_limits_internal_retries_on_a_busy_response(self):
         response = httpx.Response(503, json={'error': {'code': 503, 'message': 'busy'}},
                                   request=httpx.Request('POST', 'https://example.invalid'))
-        with patch('httpx.Client.send', return_value=response) as send:
+        with patch_send(return_value=response) as send:
             client = llm._generation_client('offline-test-key')
             try:
                 with llm.generation_budget(), self.assertRaises(Exception) as raised:
