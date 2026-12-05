@@ -55,11 +55,38 @@ class GenerationPageTests(unittest.TestCase):
         self.assertEqual(app.session_state['page'], 'result')
         self.assertTrue(any(e.label == '이야기·구성 참고 사항' for e in app.expander))
         self.assertIn('과목 사이 연결이 약해요.', app.session_state['generation_notes'])
-        self.assertTrue(any(b.proto.label == '💾 편집용 HTML 저장' for b in app.get('download_button')))
+        self.assertTrue(any(b.proto.label == '💾 인쇄·저장용 파일 받기' for b in app.get('download_button')))
         app.run()
         self.assertFalse(app.exception)
         self.assertEqual(app.session_state['page'], 'result')
         self.assertTrue(any(e.label == '이야기·구성 참고 사항' for e in app.expander))
+
+    def test_remake_changes_request_without_mutating_existing_worksheet_on_failure(self):
+        for mode in ('single', 'fusion'):
+            with self.subTest(mode=mode):
+                app = self.ready()
+                with patch.object(llm, 'generate_integrated', return_value=self.result()):
+                    self.submit(app)
+                req = dict(app.session_state['last_req'])
+                req.update(kind=mode, task_type='separate', wkind='standard',
+                           subject='수학', codes=[], mix='combined')
+                app.session_state['last_req'] = req
+                app.run()
+                before = dict(app.session_state['ws'])
+                generator = 'generate_for_standards' if mode == 'single' else 'generate_integrated'
+                with patch.object(llm, generator, side_effect=llm.AnalyzeError('가상 생성 실패')) as call:
+                    app.button(key='remake_drill').click().run()
+                self.assertFalse(app.exception)
+                self.assertEqual(call.call_count, 1)
+                self.assertEqual(call.call_args.kwargs['kind'], 'drill')
+                self.assertEqual(app.session_state['ws'], before)
+                self.assertEqual(app.session_state['generation_failure']['request'], {**req, 'wkind': 'drill'})
+
+    def test_integrated_task_does_not_offer_unrelated_kind_switch(self):
+        app = self.ready()
+        with patch.object(llm, 'generate_integrated', return_value=self.result()):
+            self.submit(app)
+        self.assertFalse(any(b.key and b.key.startswith('remake_') for b in app.button))
 
     def test_draft_failure_is_a_persistent_page_and_retry_uses_the_same_request(self):
         app = self.ready()

@@ -390,7 +390,7 @@ with st.sidebar:
     if not api_key:
         with st.popover("키 받는 방법", width="stretch"):
             key_help()
-    with st.expander("⚙️ 설정"):
+    with st.expander("⚙️ AI 모델 고르기"):
         model = st.selectbox(
             "AI 모델", llm.GENERATION_MODELS, format_func=lambda m: llm.MODEL_LABELS.get(m, m), disabled=generation_busy,
             help="기본은 3.5 Flash Lite입니다. 모든 모델에서 같은 내용 검토를 거칩니다. 고른 모델이 붐비거나 오래 걸리면 다른 모델로 바꿔 시도합니다.",
@@ -677,7 +677,7 @@ def _refresh_answers(bids: list[str]) -> None:
     if not todo:
         return
     if not api_key:
-        ss.preview_msg = "API 키가 없어 정답·해설을 다시 맞추지 못했어요. 왼쪽 ⚙️ 설정에 키를 넣어 주세요."
+        ss.preview_msg = "API 키가 없어 정답·해설을 다시 맞추지 못했어요. 왼쪽 API 키 칸에 키를 넣어 주세요."
         return
     grade = ss.grade if ss.get("last_req") else {"lower": 2, "elementary": 4, "upper": 6}[level]
     done, notes = 0, []
@@ -927,7 +927,7 @@ def kind_gallery(cols_n: int = 3, height: int = 300, apply_now: bool = False) ->
     """학습지 유형 예시를 보여 주고 누르면 고른다. 유형마다 짜임새와 배치가 다르다."""
     cur = ss.ws.get("kind", "standard") if apply_now else ss.get("wkind", "standard")
     if cur not in kinds.ACTIVE_KINDS:
-        st.caption("예전 학습지 유형은 그대로 열었어요. 새로 만들 때는 아래 네 가지 중에서 골라 주세요.")
+        st.caption("예전 문제 구성 방식은 그대로 열었어요. 새로 만들 때는 아래 네 가지 중에서 골라 주세요.")
     theme_json = current_theme().model_dump_json()
     cols = st.columns(cols_n)
     for i, k in enumerate(kinds.ACTIVE_KINDS):
@@ -1457,12 +1457,13 @@ def settings_form(prefix: str, button_label: str, n_picked: int = 0, single: boo
         if not single:
             st.caption("과목마다 아래 유형의 짜임새로 만들어요.")
         else:
-            st.markdown("##### 📋 ① 학습지 유형 — 어떤 짜임새로 만들까요?")
+            st.markdown("##### 📋 ① 문제 구성 방식 — 어떤 흐름으로 배울까요?")
+        st.caption("설명과 예시로 배우기, 자료를 비교하며 탐구하기, 배운 내용 확인하기, 반복 연습하기 중에서 골라요. AI가 만드는 설명과 문제 구성이 달라져요.")
         kind_gallery()
     else:
         st.caption("문제 해결 탐구 유형 안에서 고른 과제의 흐름을 적용해요. 유형을 중복으로 고르지 않아도 됩니다.")
     generation_kind = kinds.for_generation(ss.get("wkind", "standard")) if single or task_type == "separate" else "inquiry"
-    st.markdown("##### 🎨 ② 학습지 모양 — 눌러서 고르세요")
+    st.markdown("##### 🎨 ② 인쇄 디자인 — 눌러서 고르세요 (문제 내용은 바뀌지 않아요)")
     with st.expander("📄 내 학습지 양식에 넣기 (선택)" + (" — 사용 중" if ss.get("form") else ""), expanded=bool(ss.get("form"))):
         form_panel()
     if ss.get("form"):
@@ -1480,18 +1481,18 @@ def settings_form(prefix: str, button_label: str, n_picked: int = 0, single: boo
             format_func=lambda k: llm.DIFFICULTY[k][0], help="  \n".join(f"{v[0]}: {v[1]}" for v in llm.DIFFICULTY.values()),
         ) or "standard"
         n_questions = ss.n_questions
-        answers = st.toggle("정답·해설 쪽도 함께 만들기 (학습지 뒤에 새 쪽으로)", value=ss.answers_on, key=f"{prefix}_ans")
+        answers = st.toggle("정답·해설 쪽 포함", value=ss.answers_on, key=f"{prefix}_ans")
         st.caption("새 학습지는 유형별 구성과 수량·자료·정답을 자동으로 검토해요. 수정이 필요하면 몇 분 더 걸릴 수 있어요.")
-        review = st.toggle("🔍 완성 후 정답·학년 범위 한 번 더 검토하기 (추가 시간·사용량)",
+        review = st.toggle("🔍 추가 정답 검토 (시간이 더 걸려요)",
                            value=ss.get("review_on", False), key=f"{prefix}_review",
                            help="수량·자료·정답·학년 범위를 살피는 필수 내용 검토와 계산 검산은 항상 실행해요. "
-                                "이 선택은 완성 후 정답을 한 번 더 검토하며 시간과 사용량이 추가됩니다.")
+                                "기본 검토는 항상 해요. 이 선택을 켜면 정답·학년 범위를 한 번 더 검토하며 시간과 사용량이 추가돼요.")
         mix = "separate"
         if single and n_picked > 1:
             mix = st.segmented_control(
-                f"고른 내용 {n_picked}개로 어떻게 만들까요?", list(llm.MIX_LABELS), default="separate", key=f"{prefix}_mix",
-                format_func=llm.MIX_LABELS.get,
-                help="영역별로 차례대로: 내용마다 소제목을 나눠 차례로 풀어요. · 복합 문제: 여러 내용을 함께 써야 풀리는 문제로 만들어요.",
+                f"문제 구성 — 고른 내용 {n_picked}개", list(llm.MIX_LABELS), default="separate", key=f"{prefix}_mix",
+                format_func={"separate": "영역별 문제", "combined": "영역 융합 문제"}.get,
+                help="영역별 문제: 고른 내용마다 소제목을 나눠 연습해요. · 영역 융합 문제: 둘 이상의 배운 내용을 함께 써서 해결해요. 4~7문항은 최소 2개, 8문항 이상은 최소 3개를 목표로 만들고 검토해요.",
             ) or "separate"
         unit = st.text_input("아이 교과서 단원명 (선택)", placeholder="예: 3. 나눗셈 — 적으면 단원 흐름에 맞춰 줘요",
                              key=f"{prefix}_unit") if single else ""
@@ -1818,7 +1819,7 @@ def _apply_request(text: str) -> None:
         ss.page = "f2"
     n = sum(len(v) for v in codes.values())
     ss.nl_msg = (f"💬 요청을 보고 **{grade}학년 {' · '.join(subjects)}**에서 배울 내용 {n}개를 골라 두었어요{note}. "
-                 + (f"학습지 유형은 **{kinds.label(wkind)}**로 골라 두었어요. " if wkind != "standard" else "")
+                 + (f"문제 구성 방식은 **{kinds.label(wkind)}**로 골라 두었어요. " if wkind != "standard" else "")
                  + "맞는지 확인하고, 고칠 것이 있으면 고친 뒤 **다음**을 누르세요."
                  + (" 과목이 여럿이라 한 장에 함께 담는 '여러 과목' 학습지로 만들어요." if len(subjects) > 1 else ""))
 
@@ -2104,7 +2105,7 @@ def tool_reference() -> None:
 # =====================================================================
 # 학습지 위에서 바로 고치기: 미리보기 안의 도구 막대·끌어서 옮기기 (render(edit=True)의 edit.html.j2)
 # =====================================================================
-RESULT_TABS = ["✏️ 내용 고치기", "🎨 모양 바꾸기", "📝 제목·목표", "🛠 더 많은 설정"]
+RESULT_TABS = ["✏️ 내용 고치기", "🎨 인쇄 디자인", "📝 제목·목표", "🛠 더 많은 설정"]
 PREVIEW_H = 1150
 # 미리보기 틀(iframe)을 만들고, 그 안의 편집 도구가 보낸 신호를 앱으로 넘긴다. 틀은 sandbox라 앱 화면에 손대지 못한다.
 # 학습지 HTML은 render()가 만든 것이라 모든 글이 이스케이프되어 있다.
@@ -2404,7 +2405,7 @@ def handoff_panel(ws: Worksheet) -> None:
                     format_func=illustration.PALETTES.get, key=palette_key, on_change=_art_option, args=("palette", palette_key))
         b.selectbox("대표 삽화 크기", list(illustration.SIZES), index=list(illustration.SIZES).index(art.size),
                     format_func=illustration.SIZES.get, key=size_key, on_change=_art_option, args=("size", size_key))
-        st.toggle("정답·해설 쪽도 함께 저장", value=ss.answers_on, key="art_export_answers",
+        st.toggle("정답·해설 쪽 포함", value=ss.answers_on, key="art_export_answers",
                   on_change=_sync, args=("answers_on", "art_export_answers"))
         st.toggle("답지도 같은 삽화·컬러로 꾸미기", value=art.answers, key=answers_key,
                   on_change=_art_option, args=("answers", answers_key), disabled=not ss.answers_on)
@@ -2458,37 +2459,57 @@ def page_result() -> None:
         with st.expander(f"🔍 검토하며 바로잡은 것 {len(fixes)}개 — 눌러서 보기"):
             st.markdown("\n".join(f"- {md(f)}" for f in fixes))
     filename = re.sub(r'[\\/:*?"<>|\s]+', "_", ws.title).strip("_") or "worksheet"
-    a1, a2, a3, a4 = st.columns(4)
-    a1.download_button("💾 편집용 HTML 저장", html, file_name=f"{filename}.html", mime="text/html", type="primary", width="stretch",
-                       help="이 파일을 크롬·엣지로 열면 인쇄할 수 있고, 한장에서 다시 열어 고칠 수도 있어요.")
-    with a2.popover("🖨️ 인쇄하는 법", width="stretch"):
-        st.markdown("1. 왼쪽 **💾 편집용 HTML 저장**을 눌러 파일을 저장해요\n2. 저장한 파일을 **더블클릭**(크롬·엣지로 열림)\n"
-                    "3. 오른쪽 위 **인쇄하기** 버튼 또는 **Ctrl+P**\n4. 용지 **A4**, '머리글과 바닥글' **끄기** → 인쇄\n\n"
-                    "PDF로 저장하려면 3번에서 프린터를 **'PDF로 저장'** 으로 바꾸세요.")
-    if ss.get("last_req"):
-        if a3.button("🔄 같은 설정으로 다시 만들기", width="stretch"):
-            _run(ss.last_req)
-    else:
-        a3.button("📂 다른 자료로 만들기", width="stretch", on_click=go, args=("tools",))
-    a4.button("➕ 새 학습지 만들기", width="stretch", on_click=go, args=("home",))
+    a1, a2 = st.columns(2)
+    a1.download_button("💾 인쇄·저장용 파일 받기", html, file_name=f"{filename}.html", mime="text/html", type="primary", width="stretch",
+                       help="저장한 파일을 크롬·엣지로 열어 인쇄하세요. 한장에서 다시 열어 고칠 수도 있어요.")
+    with a2.popover("🔄 다시 만들기", width="stretch"):
+        req = ss.get("last_req")
+        if req:
+            st.caption("새 문제를 만들면 지금 학습지를 대신해요. 고친 내용을 남기려면 먼저 파일을 저장하세요.")
+            if not api_key:
+                st.info("왼쪽 API 키 칸에 키를 넣으면 다시 만들 수 있어요.")
+            if st.button("같은 설정으로 새 문제 만들기", width="stretch", disabled=not api_key):
+                _run(req)
+            if req.get("kind") == "single" or req.get("task_type") == "separate":
+                st.markdown("**다른 문제 구성 방식으로 만들기**")
+                for k in kinds.ACTIVE_KINDS:
+                    if k == req.get("wkind", "standard"):
+                        continue
+                    icon, name, desc = kinds.KINDS[k]
+                    if st.button(f"{icon} {name} 방식으로 다시 만들기", key=f"remake_{k}",
+                                 width="stretch", help=desc, disabled=not api_key):
+                        _run({**req, "wkind": k})
+            else:
+                st.caption("다른 융합 과제 형태는 만들기 설정에서 고를 수 있어요.")
+            st.button("만들기 설정 바꾸기", on_click=_return_generation_settings, args=(req,), width="stretch")
+        else:
+            st.caption("파일에서 연 학습지는 처음 만들 때의 설정이 없어요. 새 학습지를 시작해 주세요.")
+        st.button("➕ 새 학습지 만들기", width="stretch", on_click=go, args=("home",))
+    st.caption("받은 파일을 열어 ‘인쇄하기’를 누르세요. PDF는 인쇄 창에서 ‘PDF로 저장’을 고르면 돼요.")
 
-    st.caption("저장한 HTML은 처음 화면의 ‘저장해 둔 학습지 다시 열기’에 올리면 나중에도 수정할 수 있어요.")
-    with st.expander("📂 저장한 학습지 열기"):
-        st.file_uploader("한장에서 저장한 편집용 HTML", type=["html", "htm", "json"],
-                         key="result_open", on_change=_open_saved, args=("result_open",))
-        if "open_msg" in ss:
-            msg_kind, msg = ss.pop("open_msg")
-            (st.success if msg_kind == "success" else st.error)(msg)
-    with st.container(border=True):
-        st.subheader("🎨 문제 완성 다음에는, 삽화로 꾸며 보세요")
-        st.write("요청문 준비 → ChatGPT에서 그림 만들기 → 한장에 그림 올리기 → 완성본 저장")
-        st.caption("문제 내용을 다 고친 뒤 시작하세요. ChatGPT는 삽화를 만들고, 한장이 원본 문제를 그대로 배치해요.")
-        art = current_decoration()
-        ready = bool(art and art.image) and not current_form()
-        st.button("🎨 꾸민 학습지 확인·저장" if ready else "🎨 삽화 꾸미기 시작", key="art_start", type="primary",
-                  on_click=_art_go, args=(4 if ready else ss.get("art_step", 1),))
-        st.button("이미 그림이 있어요 → 바로 올리기", key="art_start_upload", on_click=_art_go, args=(3,))
-    left, right = st.columns([1, 1.25], gap="large")
+    # 미리보기를 위로 올리고, 열기·삽화 꾸미기는 그 아래에 둔다(먼저 만든 칸이 위에 그려진다).
+    main_area = st.container()
+    extra_area = st.container()
+    with extra_area:
+        st.divider()
+        with st.expander("📂 저장한 학습지 열기"):
+            st.caption("저장한 HTML은 처음 화면의 ‘저장해 둔 학습지 다시 열기’에 올려도 나중에 수정할 수 있어요.")
+            st.file_uploader("한장에서 저장한 편집용 HTML", type=["html", "htm", "json"],
+                             key="result_open", on_change=_open_saved, args=("result_open",))
+            if "open_msg" in ss:
+                msg_kind, msg = ss.pop("open_msg")
+                (st.success if msg_kind == "success" else st.error)(msg)
+        with st.container(border=True):
+            st.subheader("🎨 문제 완성 다음에는, 삽화로 꾸며 보세요")
+            st.write("요청문 준비 → ChatGPT에서 그림 만들기 → 한장에 그림 올리기 → 완성본 저장")
+            st.caption("문제 내용을 다 고친 뒤 시작하세요. ChatGPT는 삽화를 만들고, 한장이 원본 문제를 그대로 배치해요.")
+            art = current_decoration()
+            ready = bool(art and art.image) and not current_form()
+            st.button("🎨 꾸민 학습지 확인·저장" if ready else "🎨 삽화 꾸미기 시작", key="art_start", type="primary",
+                      on_click=_art_go, args=(4 if ready else ss.get("art_step", 1),))
+            st.button("이미 그림이 있어요 → 바로 올리기", key="art_start_upload", on_click=_art_go, args=(3,))
+    with main_area:
+        left, right = st.columns([1, 1.25], gap="large")
     with right:
         preview_editor(ws)  # 미리보기에서 옮기기·빼기를 하면 여기서 바꾸고 다시 그린다
     if (bid := ss.pop("ai_pending", None)) and (b := next((x for x in ss.ws["blocks"] if x["_id"] == bid), None)):
@@ -2500,25 +2521,16 @@ def page_result() -> None:
         with tabs[0]:
             block_list()
         with tabs[1]:
-            with st.expander(f"📋 학습지 유형 — 지금: {kinds.label(ss.ws.get('kind', 'standard'))}"):
-                req = ss.get("last_req") or {}
-                if req.get("kind") == "fusion" and req.get("task_type", "project") != "separate":
-                    st.caption("고른 융합 과제의 흐름을 유지하고 있어요. 과제 형태를 새로 고르려면 ‘새 학습지 만들기’를 누르세요.")
-                else:
-                    st.caption("누르면 오른쪽 학습지의 배치가 바로 바뀌어요. 문제 구성까지 그 유형에 맞추려면 아래 버튼으로 다시 만드세요.")
-                    kind_gallery(cols_n=2, height=260, apply_now=True)
-                    if req and st.button(f"🔄 '{kinds.label(ss.ws.get('kind', 'standard'))}'으로 다시 만들기",
-                                         width="stretch", key="kind_remake"):
-                        _run({**req, "wkind": ss.ws.get("kind", "standard")})
             with st.expander("📄 내 학습지 양식에 넣기" + (" — 사용 중" if ss.get("form") else ""), expanded=bool(ss.get("form"))):
                 form_panel()
+            st.markdown("##### 🎨 인쇄 디자인 — 문제 내용은 바뀌지 않아요")
             st.caption("눌러서 고르면 오른쪽 학습지에 바로 적용돼요."
                        + (" 양식을 쓰는 동안에는 문제 번호·소제목·글꼴 모양에만 쓰여요." if ss.get("form") else ""))
             theme_gallery(cols_n=2, height=300)
         with tabs[2]:
             header_panel()
         with tabs[3]:
-            st.toggle("정답·해설 쪽 넣기", value=ss.answers_on, key="w_answers", on_change=_sync, args=("answers_on", "w_answers"))
+            st.toggle("정답·해설 쪽 포함", value=ss.answers_on, key="w_answers", on_change=_sync, args=("answers_on", "w_answers"))
             st.toggle(f"📄 한 쪽에 문제 {PER_PAGE}개까지 (남는 곳은 문제마다 풀 공간으로)", value=ss.get("per_page_on", True),
                       key="w_per_page", on_change=_sync, args=("per_page_on", "w_per_page"),
                       help="문제가 많으면 다음 쪽으로 넘기고, 쪽에 남는 높이를 문제마다 나눠 아래에 풀 공간을 둬요. "
