@@ -188,6 +188,29 @@ class RunEvalTest(unittest.TestCase):
             rows = _rows(Path(d) / "summary.csv")
         self.assertEqual([(r["id"], r["fallback"]) for r in rows], [("E01", ""), ("E02", "yes")])
 
+    def test_only_run_keeps_rows_of_other_cases(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.mod.main(["--out", d, "--only", "E01"], api_key="k", sleep=lambda s: None, generate=self.fake([_result(1)]))
+            self.mod.main(["--out", d, "--only", "E02"], api_key="k", sleep=lambda s: None, generate=self.fake([_result(3)]))
+            self.mod.main(["--out", d, "--only", "E02"], api_key="k", sleep=lambda s: None, generate=self.fake([_result(2)]))
+            rows = _rows(Path(d) / "summary.csv")
+            rubric = _rows(Path(d) / "teacher_scores.csv")
+        self.assertEqual([(r["id"], r["questions"]) for r in rows], [("E01", "1"), ("E02", "2")])
+        self.assertEqual([r["id"] for r in rubric], ["E01", "E02"])
+
+    def test_failed_case_keeps_full_error_message(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.mod.main(["--out", d, "--only", "E01"], api_key="k", sleep=lambda s: None,
+                          generate=self.fake([llm.AnalyzeError("설계를 마치지 못했어요.\n확인 기록: 1단계 — 응답 형식 오류")]))
+            saved = json.loads((Path(d) / "E01.json").read_text(encoding="utf-8"))
+        self.assertIn("확인 기록: 1단계", saved["error"])
+
+    def test_summary_has_figure_mismatch_column(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.mod.main(["--out", d, "--only", "E01"], api_key="k", sleep=lambda s: None, generate=self.fake([_result()]))
+            rows = _rows(Path(d) / "summary.csv")
+        self.assertEqual(rows[0]["figure_mismatch"], "0")
+
     def test_missing_key_exits_without_calls(self):
         with tempfile.TemporaryDirectory() as d:
             code = self.mod.main(["--out", d], api_key="", sleep=lambda s: None, generate=self.fake([]))

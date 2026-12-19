@@ -67,3 +67,17 @@ class MeasureTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Phase4MeasureTest(unittest.TestCase):
+    def test_drill_items_count_as_questions(self):
+        r = measure(ws([
+            {"type": "concept", "title": "개념", "items": ["덧셈"]},
+            {"type": "drill", "items": [f"{k} + 1 = [[{k + 1}]]" for k in range(6)]},
+            {"type": "drill", "items": [f"{k} + 2 = [[{k + 2}]]" for k in range(6)]},
+        ]))
+        self.assertEqual(r.questions, 12)
+
+    def test_report_has_figure_mismatch(self):
+        r = measure(ws([{"type": "short_answer", "body": "1 + 1 = ?", "answer": "2"}]))
+        self.assertEqual(r.as_dict()["figure_mismatch"], 0)

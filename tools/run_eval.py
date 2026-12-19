@@ -29,7 +29,7 @@ from worksheet_maker.schema import Worksheet  # noqa: E402
 
 KEY_NAME = "GEMINI_API_KEY_AUDIT"
 SUMMARY_FIELDS = ["id", "grade", "subject", "kind", "status", "model_used", "fallback", "seconds", "questions", "with_figure",
-                  "figure_ratio", "question_types", "program_issues", "empty_answers", "repeated_openings", "warnings"]
+                  "figure_ratio", "question_types", "program_issues", "figure_mismatch", "empty_answers", "repeated_openings", "warnings"]
 RUBRIC_FIELDS = ["id", "정확성", "수준", "문항다양성", "그림문항일치", "완성도", "메모"]
 
 
@@ -98,7 +98,7 @@ def run_case(case: dict, *, api_key: str, model: str, generate=None) -> dict:
         with llm.generation_budget():
             result = generate(name, kwargs)
     except llm.ReviewInterrupted as e:  # 앱의 '경고 표시와 함께 보관한 초안 바로 열기'와 같게 연다
-        out["status"], out["error"] = "pending_review", str(e).splitlines()[0]
+        out["status"], out["error"] = "pending_review", str(e)
         stop = _stop_reason(e)  # 검토·수정 중 한도에 걸려도 초안은 남기고 멈춘다
         try:
             result = llm.open_saved_draft(checkpoint=e.checkpoint, grade=case["grade"])
@@ -108,7 +108,7 @@ def run_case(case: dict, *, api_key: str, model: str, generate=None) -> dict:
         stop = _stop_reason(e)
         if stop is not None:
             raise stop from e
-        out["status"], out["error"] = "failed", str(e).splitlines()[0]
+        out["status"], out["error"] = "failed", str(e)
     out["seconds"] = round(time.perf_counter() - started, 1)
     if result is not None and result.worksheet is not None:
         out["model_used"] = result.model_used
@@ -155,6 +155,19 @@ def _write_csv(path: Path, fields: list[str], rows: list[dict]) -> None:
         w.writerows(rows)
 
 
+def _read_csv(path: Path) -> list[dict]:
+    if not path.is_file():
+        return []
+    with open(path, encoding="utf-8-sig") as f:
+        return list(csv.DictReader(f))
+
+
+def _upsert(rows: list[dict], row: dict) -> None:
+    """같은 id 행은 새 행으로 바꾸고, 없으면 붙인 뒤 id 차례로 둔다."""
+    rows[:] = [r for r in rows if r.get("id") != row["id"]] + [row]
+    rows.sort(key=lambda r: r.get("id", ""))
+
+
 def _read_key() -> str:
     return (dotenv_values(ROOT / ".env").get(KEY_NAME) or os.environ.get(KEY_NAME) or "").strip()
 
@@ -179,13 +192,16 @@ def main(argv: list[str] | None = None, *, api_key: str | None = None, generate=
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    rows, rubric, code = [], [], 0
+    # 일부만 다시 돌려도(--only) 다른 요청의 결과를 지우지 않게 기존 표를 읽어 id로 합친다
+    rows = _read_csv(out_dir / "summary.csv")
+    rubric = _read_csv(out_dir / "teacher_scores.csv")
+    code = 0
 
     def keep(case: dict, res: dict) -> None:
         _save_case(out_dir, case, res)
-        rows.append(_summary_row(case, res, args.model))
-        if res["worksheet"] is not None:
-            rubric.append({"id": case["id"]})
+        _upsert(rows, _summary_row(case, res, args.model))
+        if res["worksheet"] is not None and not any(r.get("id") == case["id"] for r in rubric):
+            _upsert(rubric, {"id": case["id"]})
         _write_csv(out_dir / "summary.csv", SUMMARY_FIELDS, rows)  # 중간에 멈춰도 결과가 남게 매번 쓴다
 
     try:
@@ -206,7 +222,7 @@ def main(argv: list[str] | None = None, *, api_key: str | None = None, generate=
     finally:  # 예상하지 못한 오류로 멈춰도 결과표와 채점표는 남긴다
         _write_csv(out_dir / "summary.csv", SUMMARY_FIELDS, rows)
         _write_csv(out_dir / "teacher_scores.csv", RUBRIC_FIELDS, rubric)
-        print(f"결과: {out_dir} (완료 {len(rows)}개 / 요청 {len(cases)}개)")
+        print(f"결과: {out_dir} (표에 {len(rows)}개 / 이번 요청 {len(cases)}개)")
     return code
 
 
