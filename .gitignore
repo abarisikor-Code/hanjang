@@ -19,3 +19,6 @@ dist/
 
 # 시험 중 생긴 윈도우 캐시 폴더 (지워도 됨)
 /%SystemDrive%/
+
+# 품질 시험 결과 (tools/run_eval.py)
+eval_runs/

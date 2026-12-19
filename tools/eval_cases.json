@@ -1,0 +1,234 @@
+[
+ {
+  "id": "E01",
+  "grade": 1,
+  "subject": "수학",
+  "codes": [
+   "2수01-04"
+  ],
+  "kind": "standard",
+  "n_questions": 8,
+  "extra": ""
+ },
+ {
+  "id": "E02",
+  "grade": 2,
+  "subject": "수학",
+  "codes": [
+   "2수01-06"
+  ],
+  "kind": "drill",
+  "n_questions": 12,
+  "extra": ""
+ },
+ {
+  "id": "E03",
+  "grade": 2,
+  "subject": "국어",
+  "codes": [
+   "2국01-01"
+  ],
+  "kind": "standard",
+  "n_questions": 6,
+  "extra": ""
+ },
+ {
+  "id": "E04",
+  "grade": 3,
+  "subject": "수학",
+  "codes": [
+   "4수01-03"
+  ],
+  "kind": "test",
+  "n_questions": 10,
+  "extra": ""
+ },
+ {
+  "id": "E05",
+  "grade": 3,
+  "subject": "수학",
+  "codes": [
+   "4수01-05"
+  ],
+  "kind": "inquiry",
+  "n_questions": 6,
+  "extra": "축구를 좋아하는 반"
+ },
+ {
+  "id": "E06",
+  "grade": 3,
+  "subject": "과학",
+  "codes": [
+   "4과01-03"
+  ],
+  "kind": "standard",
+  "n_questions": 8,
+  "extra": ""
+ },
+ {
+  "id": "E07",
+  "grade": 3,
+  "subject": "영어",
+  "codes": [
+   "4영01-01"
+  ],
+  "kind": "drill",
+  "n_questions": 10,
+  "extra": ""
+ },
+ {
+  "id": "E08",
+  "grade": 4,
+  "subject": "수학",
+  "codes": [
+   "4수01-02"
+  ],
+  "kind": "standard",
+  "n_questions": 8,
+  "extra": ""
+ },
+ {
+  "id": "E09",
+  "grade": 4,
+  "subject": "사회",
+  "codes": [
+   "4사05-02"
+  ],
+  "kind": "inquiry",
+  "n_questions": 6,
+  "extra": "우리 동네 시장 탐험을 좋아하는 반"
+ },
+ {
+  "id": "E10",
+  "grade": 4,
+  "subject": "국어",
+  "codes": [
+   "4국01-02"
+  ],
+  "kind": "test",
+  "n_questions": 8,
+  "extra": ""
+ },
+ {
+  "id": "E11",
+  "grade": 5,
+  "subject": "수학",
+  "codes": [
+   "6수01-03"
+  ],
+  "kind": "standard",
+  "n_questions": 8,
+  "extra": ""
+ },
+ {
+  "id": "E12",
+  "grade": 5,
+  "subject": "수학",
+  "codes": [
+   "6수01-01"
+  ],
+  "kind": "drill",
+  "n_questions": 12,
+  "extra": ""
+ },
+ {
+  "id": "E13",
+  "grade": 5,
+  "subject": "과학",
+  "codes": [
+   "6과01-03"
+  ],
+  "kind": "inquiry",
+  "n_questions": 6,
+  "extra": "공룡을 좋아하는 반"
+ },
+ {
+  "id": "E14",
+  "grade": 5,
+  "subject": "영어",
+  "codes": [
+   "6영01-03"
+  ],
+  "kind": "standard",
+  "n_questions": 8,
+  "extra": ""
+ },
+ {
+  "id": "E15",
+  "grade": 6,
+  "subject": "수학",
+  "codes": [
+   "6수01-11"
+  ],
+  "kind": "test",
+  "n_questions": 10,
+  "extra": ""
+ },
+ {
+  "id": "E16",
+  "grade": 6,
+  "subject": "사회",
+  "codes": [
+   "6사08-01"
+  ],
+  "kind": "standard",
+  "n_questions": 8,
+  "extra": ""
+ },
+ {
+  "id": "E17",
+  "grade": 6,
+  "subject": "국어",
+  "codes": [
+   "6국01-02"
+  ],
+  "kind": "inquiry",
+  "n_questions": 6,
+  "extra": "학급 회의를 자주 하는 반"
+ },
+ {
+  "id": "E18",
+  "grade": 6,
+  "subject": "과학",
+  "codes": [
+   "6과09-02"
+  ],
+  "kind": "test",
+  "n_questions": 8,
+  "extra": ""
+ },
+ {
+  "id": "E19",
+  "grade": 4,
+  "subject": "융합",
+  "picks": {
+   "수학": [
+    "4수01-02"
+   ],
+   "사회": [
+    "4사05-02"
+   ]
+  },
+  "task_type": "project",
+  "kind": "standard",
+  "n_questions": 6,
+  "extra": ""
+ },
+ {
+  "id": "E20",
+  "grade": 5,
+  "subject": "융합",
+  "picks": {
+   "과학": [
+    "6과01-03"
+   ],
+   "수학": [
+    "6수01-03"
+   ]
+  },
+  "task_type": "story",
+  "kind": "standard",
+  "n_questions": 6,
+  "extra": ""
+ }
+]
