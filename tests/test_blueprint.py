@@ -139,6 +139,8 @@ class FigureGuidanceTest(unittest.TestCase):
         self.assertIn("장식", text)
         self.assertIn("이름표", text)
         self.assertIn("같은 수씩", text)
+        self.assertIn("나누기 전", text)  # 나눗셈 묶음 그림이 몫을 보여 주지 않게
+        self.assertIn("이름표의 수", text)  # '물건 13개' 카드에 10개를 그리지 않게
 
     def test_kind_descriptions_say_when_to_use_groups_and_scene(self):
         self.assertIn("같은 수씩", diagrams.KINDS["groups"][1])

@@ -21,11 +21,11 @@ SHADE = "#bdbdbd"  # 흑백 레이저 프린터에서 옅은 회색으로 나오
 
 # 종류: (한국어 이름, AI·사용자용 형식 설명, 기본값)
 KINDS: dict[str, tuple[str, str, dict]] = {
-    "groups": ("묶음 그림", "곱셈·나눗셈처럼 같은 수씩 묶을 때만(수가 다른 두 덩어리의 덧셈·모으기는 scene의 counts). groups(묶음 수 1~20), per_group(묶음마다 개수 1~20), "
+    "groups": ("묶음 그림", "곱셈·나눗셈처럼 같은 수씩 묶을 때만(수가 다른 두 덩어리의 덧셈·모으기는 scene의 counts, 몫을 묻는 나눗셈은 답이 보이므로 나누기 전 전체를 scene의 counts로). groups(묶음 수 1~20), per_group(묶음마다 개수 1~20), "
                "item(circle|square|star|triangle 또는 상황에 맞는 이모지 하나, 예: 🌰 ⚽ 🍎), "
                "group_label(묶음 아래 글자, 선택)", {"groups": 3, "per_group": 4, "item": "circle", "group_label": ""}),
     "array": ("배열", "곱셈의 배열. rows(줄 1~15), cols(칸 1~15)", {"rows": 3, "cols": 5}),
-    "number_line": ("수직선", "start, end(end-start ≤ 100), step(눈금 숫자 간격), jumps(뛰어 세기 점 목록, 예: [0,3,6,9]), "
+    "number_line": ("수직선", "start, end(end-start는 100 이하이거나 step의 20배 이하, 예: 30000~40000에 step 1000), step(눈금 숫자 간격), jumps(뛰어 세기 점 목록, 예: [0,3,6,9]), "
                     "marks(점 찍을 수 목록), hidden(숫자 대신 □로 보일 수 목록)",
                     {"start": 0, "end": 20, "step": 5, "jumps": [], "marks": [], "hidden": []}),
     "fraction": ("분수 그림", "style(bar|circle), denominator(분모 2~12), numerator(색칠할 칸 수, 분모의 4배까지 → 여러 개 그림)",
@@ -40,12 +40,12 @@ KINDS: dict[str, tuple[str, str, dict]] = {
               "radius_label(circle의 반지름 글자)", {"shape": "rectangle", "sides": 5, "side_labels": [], "radius_label": ""}),
     "angle": ("각도", "degrees(1~359), show_value(false면 각도 자리에 □)", {"degrees": 60, "show_value": True}),
     "scene": ("그림 카드", "세거나(counts) 고를 것이 있는 간단한 흑백 그림. 이름표만 단 장식으로 쓰지 않고, 이름표에 정답 낱말을 쓰지 않는다. emojis(이모지 목록 1~6개, 예: ['🏪','🍎','🧒']), "
-              "labels(각 그림 아래 글자 목록), counts(각 그림을 몇 개 그릴지 1~10, 생략하면 1)",
+              "labels(각 그림 아래 글자 목록), counts(각 그림을 몇 개 그릴지 1~20, 생략하면 1)",
               {"emojis": ["🏪", "🍎", "🧒"], "labels": ["가게", "사과", "민수"], "counts": [1, 3, 1]}),
     "pictograph": ("그림그래프", "그림그래프. labels(항목 이름), values(수), emoji(그림 하나, 예: 🙂), big(큰 그림 하나가 나타내는 수, 기본 10), "
                    "unit(단위, 예: 명). 작은 그림 하나는 1(또는 big이 100이면 10)",
                    {"labels": ["가", "나", "다"], "values": [23, 15, 31], "emoji": "🙂", "big": 10, "unit": "명"}),
-    "base_ten": ("수 모형", "자릿값. hundreds(백 모형 0~9), tens(십 모형 0~9), ones(일 모형 0~9)", {"hundreds": 1, "tens": 3, "ones": 5}),
+    "base_ten": ("수 모형", "자릿값. 999까지의 수만 그린다(천 이상 큰 수에는 쓰지 않는다). hundreds(백 모형 0~9), tens(십 모형 0~9), ones(일 모형 0~9)", {"hundreds": 1, "tens": 3, "ones": 5}),
     # ----- 과학 -----
     "thermometer": ("온도계", "과학 온도 재기. min·max(눈금 범위), step(숫자 쓰는 간격), value(가리키는 온도), unit(기본 °C), "
                     "show_reading(true면 옆에 '25 °C'를 적고, false면 □로 가린다 — 온도를 읽는 문제는 false)",
@@ -304,9 +304,11 @@ def normalize(spec) -> dict:
     if kind == "array":
         return {"kind": kind, "rows": _int(d["rows"], 1, 15, 3), "cols": _int(d["cols"], 1, 15, 5)}
     if kind == "number_line":
-        start = _int(d["start"], -1000, 100000, 0)
-        end = _int(d["end"], start + 1, start + 100, start + 10)
-        step = _int(d["step"], 1, 100, max(1, (end - start) // 10))
+        # 폭은 눈금 수로 제한한다: 100 이하이거나 눈금 숫자 20칸 이하 (30000~40000을 1000씩은 그릴 수 있게)
+        start = _int(d["start"], -1000, 100_000_000, 0)
+        step = _int(d["step"], 1, 10_000_000, 0)
+        end = _int(d["end"], start + 1, start + max(100, step * 20), start + 10)
+        step = min(step, end - start) if step else max(1, (end - start) // 10)
         inside = lambda xs: [x for x in xs if start <= x <= end]  # noqa: E731
         return {"kind": kind, "start": start, "end": end, "step": step, "jumps": inside(_nums(d.get("jumps")))[:20],
                 "marks": inside(_nums(d.get("marks"))), "hidden": inside(_nums(d.get("hidden")))}
@@ -337,7 +339,7 @@ def normalize(spec) -> dict:
         raw = spec.get("emojis") if isinstance(spec.get("emojis"), list) else []
         labels = _strs(spec.get("labels"), 6, 16)  # '우유 2L 300mL'처럼 단위가 잘리지 않게 넉넉히
         counts = spec.get("counts") if isinstance(spec.get("counts"), list) else []
-        rows = [(e.strip(), labels[i] if i < len(labels) else "", _int(counts[i], 1, 10, 1) if i < len(counts) else 1)
+        rows = [(e.strip(), labels[i] if i < len(labels) else "", _int(counts[i], 1, 20, 1) if i < len(counts) else 1)
                 for i, e in enumerate(raw[:6]) if _is_emoji(e)]
         if not rows:
             return {}
@@ -401,12 +403,13 @@ def normalize(spec) -> dict:
         emojis = src.get("emojis") if isinstance(src.get("emojis"), list) else []
         labels, rs, cs = _strs(src.get("labels"), 8, 8), _nums(src.get("at_rows"), 8), _nums(src.get("at_cols"), 8)
         places, used = [], set()
-        for i in range(min(len(emojis), len(labels), len(rs), len(cs), 8)):
+        for i in range(min(len(labels), len(rs), len(cs), 8)):  # 이모지는 없어도 된다 (이름표만 있는 장소)
             r, c = int(rs[i]), int(cs[i])
             if not (1 <= r <= rows and 1 <= c <= cols) or (r, c) in used:
                 continue
             used.add((r, c))
-            places.append((emojis[i].strip() if _is_emoji(emojis[i]) else "", labels[i], r, c))
+            emoji = emojis[i] if i < len(emojis) and isinstance(emojis[i], str) else ""
+            places.append((emoji.strip() if _is_emoji(emoji) else "", labels[i], r, c))
         return {"kind": kind, "rows": rows, "cols": cols, "emojis": [p[0] for p in places], "labels": [p[1] for p in places],
                 "at_rows": [p[2] for p in places], "at_cols": [p[3] for p in places],
                 "compass": d.get("compass") not in (False, "false", 0, "0"), "scale_label": str(d.get("scale_label") or "")[:14]}
@@ -741,8 +744,8 @@ def _draw_scene(s: dict) -> Markup:
     cell, out, x = 110, [], 10
     W = 20 + cell * len(s["emojis"])
     for e, lab, n in zip(s["emojis"], s["labels"], s["counts"]):
-        size = 64 if n == 1 else (34 if n <= 4 else 24)
-        per_row = 1 if n == 1 else (2 if n <= 4 else 4)
+        size = 64 if n == 1 else (34 if n <= 4 else (24 if n <= 12 else 19))
+        per_row = 1 if n == 1 else (2 if n <= 4 else (4 if n <= 12 else 5))
         rows = math.ceil(n / per_row)
         for k in range(n):
             r, c = divmod(k, per_row)

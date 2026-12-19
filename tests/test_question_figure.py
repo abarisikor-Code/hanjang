@@ -494,3 +494,107 @@ class DecorativeFigureTests(unittest.TestCase):
                          "figure": {"kind": "scene", "emojis": ["🎀"], "labels": ["리본"], "counts": [1]}},
                         {"type": "short_answer", "body": "나", "answer": "2", "figure": CLOCK}]))
         self.assertEqual((r.with_figure, r.decorative_figures), (2, 1))
+
+
+class FigureQualityChecks2Tests(unittest.TestCase):
+    """2026-12-20 다시 잰 학습지에서 직접 읽어 찾았지만 프로그램이 놓친 틀린 그림들."""
+
+    def issues(self, blocks):
+        from worksheet_maker import verify
+        return [m for _, m in verify.figure_issues(ws(blocks))]
+
+    def test_groups_showing_division_answer_is_flagged(self):  # E05: 12개를 4모둠에 → 그림이 3개씩 4묶음
+        found = self.issues([{"type": "short_answer", "body": "축구공 12개를 4개 모둠에 똑같이 나누어 줄 때, 한 모둠이 받는 축구공은 몇 개입니까?",
+                              "answer": "3개", "figure": {"kind": "groups", "groups": 4, "per_group": 3}}])
+        self.assertTrue(any("정답(3)" in m for m in found))
+        found = self.issues([{"type": "short_answer", "body": "사탕 12개를 3개씩 묶으면 몇 묶음이 됩니까?",
+                              "answer": "4묶음", "figure": {"kind": "groups", "groups": 4, "per_group": 3}}])
+        self.assertTrue(any("정답(4)" in m for m in found))
+
+    def test_groups_for_multiplication_total_is_not_flagged(self):
+        self.assertEqual(self.issues([{"type": "short_answer", "body": "3개씩 4묶음이면 모두 몇 개입니까?", "answer": "12개",
+                                       "figure": {"kind": "groups", "groups": 4, "per_group": 3}}]), [])
+
+    def test_group_count_matched_only_in_solution_is_flagged(self):  # E20: 34개를 10개씩 담을 상자 → 그림은 10개씩 3상자
+        found = self.issues([{"type": "short_answer", "answer": "4개",
+                              "body": "상자 1개에는 화석이 10개씩 들어갑니다. 화석 34개를 모두 담으려면 상자는 최소 몇 개가 필요한지 올림을 활용하여 구해 보세요.",
+                              "solution": "34를 올림하면 40이므로 10개씩 3상자에 30개, 남은 4개를 담을 상자 1개가 더 필요합니다.",
+                              "figure": {"kind": "groups", "groups": 3, "per_group": 10}}])
+        self.assertTrue(any("그림의 수(30)" in m for m in found))
+
+    def test_scene_count_differs_from_label_number(self):  # E11: 이름표 '물건 13개', 그린 수 10
+        found = self.issues([{"type": "short_answer", "body": "물건 13개를 상자에 10개씩 담으면 상자는 몇 개 필요한가요?", "answer": "2",
+                              "figure": {"kind": "scene", "emojis": ["📦", "🍎"], "labels": ["상자", "물건 13개"], "counts": [1, 12]}}])
+        self.assertTrue(any("물건 13개" in m for m in found))
+        self.assertEqual(self.issues([{"type": "short_answer", "body": "사과 3개와 사과 4개를 모으면 모두 몇 개인가요?", "answer": "7",
+                                       "figure": {"kind": "scene", "emojis": ["🍎", "🍎"], "labels": ["사과 3개", "사과 4개"],
+                                                  "counts": [3, 4]}}]), [])
+
+    def test_scene_can_draw_up_to_twenty(self):
+        spec = diagrams.normalize({"kind": "scene", "emojis": ["🍎"], "labels": ["물건 13개"], "counts": [13]})
+        self.assertEqual(spec["counts"], [13])
+        self.assertEqual(str(diagrams.render_svg(spec)).count("🍎"), 13)
+
+    def test_empty_map_grid_is_flagged(self):  # E19: 장소가 하나도 없는 지도로 위치를 물음
+        found = self.issues([{"type": "multiple_choice", "body": "다음 지도와 방위표를 보고 나래시의 위치를 바르게 설명한 것을 고르세요.",
+                              "items": ["가람시의 남쪽", "지도 중앙"], "answer": "② 지도 중앙",
+                              "figure": {"kind": "map_grid", "rows": 3, "cols": 3, "emojis": [], "labels": [], "compass": True}}])
+        self.assertTrue(any("지도" in m and "장소" in m for m in found))
+
+    def test_english_word_card_is_not_decorative(self):  # E14: 🍎 '사과' → apple 은 풀이에 쓰이는 낱말 카드
+        from worksheet_maker.quality import measure
+        r = measure(ws([{"type": "short_answer", "body": "다음 그림의 과일 이름을 영어로 써 보세요.", "answer": "apple",
+                         "figure": {"kind": "scene", "emojis": ["🍎"], "labels": ["사과"], "counts": [1]}}]))
+        self.assertEqual((r.with_figure, r.decorative_figures), (1, 0))
+
+    def test_map_grid_keeps_places_without_emojis(self):  # 이모지를 빼먹었다고 이름·위치가 있는 장소를 모두 버리지 않는다
+        spec = diagrams.normalize({"kind": "map_grid", "rows": 3, "cols": 3, "labels": ["시장", "학교"],
+                                   "at_rows": [3, 1], "at_cols": [3, 2]})
+        self.assertEqual(spec["labels"], ["시장", "학교"])
+        self.assertIn("시장", str(diagrams.render_svg(spec)))
+
+    def test_number_line_can_span_large_numbers(self):  # 30000~40000을 30000~30100으로 자르던 문제
+        spec = diagrams.normalize({"kind": "number_line", "start": 30000, "end": 40000, "step": 1000})
+        self.assertEqual((spec["start"], spec["end"], spec["step"]), (30000, 40000, 1000))
+        self.assertIn("35000", str(diagrams.render_svg(spec)))
+        wide = diagrams.normalize({"kind": "number_line", "start": 0, "end": 100000, "step": 10})  # 눈금이 수천 개가 되지 않게
+        self.assertLessEqual(str(diagrams.render_svg(wide)).count("<line"), 120)
+        small = diagrams.normalize({"kind": "number_line", "start": 0, "end": 20, "step": 5})
+        self.assertEqual((small["start"], small["end"], small["step"]), (0, 20, 5))
+
+    def test_groups_showing_quotient_in_choice_answer_is_flagged(self):  # E05: 정답 보기 '24 ÷ 4 = 6', 그림 6개씩 4묶음
+        found = self.issues([{"type": "multiple_choice", "body": "축구공 24개를 똑같이 4상자에 나누어 담을 때 알맞은 나눗셈식은?",
+                              "items": ["24 ÷ 4 = 5", "24 ÷ 4 = 6", "24 × 4 = 96"], "answer": "② 24 ÷ 4 = 6",
+                              "figure": {"kind": "groups", "groups": 4, "per_group": 6}}])
+        self.assertTrue(any("정답(6)" in m for m in found))
+
+    def test_scene_count_unrelated_to_question_numbers(self):  # E11: 사탕 34개 문제에 사탕 5개 그림
+        found = self.issues([{"type": "multiple_choice", "body": "사탕 34개를 10개씩 봉지에 담을 때 필요한 봉지는 모두 몇 개인지 골라 보세요.",
+                              "items": ["2개", "3개", "4개"], "answer": "③ 4개",
+                              "figure": {"kind": "scene", "emojis": ["🍬", "🛍️"], "labels": ["사탕", "봉지"], "counts": [5, 1]}}])
+        self.assertTrue(any("그린 수(5)" in m for m in found))
+        self.assertEqual(self.issues([{"type": "short_answer", "body": "그림을 보고 사과는 모두 몇 개인지 써 보세요.", "answer": "7개",
+                                       "figure": {"kind": "scene", "emojis": ["🍎", "🍎"], "labels": ["", ""], "counts": [3, 4]}}]), [])
+
+    def test_base_ten_for_big_number_says_to_remove_it(self):  # E19: 352400을 묻는데 수 모형 400
+        found = self.issues([{"type": "short_answer", "body": "십만 모형 3개, 만 모형 5개, 천 모형 2개, 백 모형 4개일 때 수를 숫자로 쓰세요.",
+                              "answer": "352400", "figure": {"kind": "base_ten", "hundreds": 4, "tens": 0, "ones": 0}}])
+        self.assertTrue(any("999" in m for m in found))
+
+    def test_choice_answer_given_only_as_circled_number(self):  # 탐구형 검토 때 정답은 '③'뿐 — 보기의 식을 읽는다
+        found = self.issues([{"type": "multiple_choice", "body": "24명을 4개 모둠으로 똑같이 나눌 때 알맞은 식은?",
+                              "items": ["24 + 4 = 28", "24 - 4 = 20", "24 ÷ 4 = 6"], "answer": "③",
+                              "figure": {"kind": "groups", "groups": 4, "per_group": 6}}])
+        self.assertTrue(any("정답(6)" in m for m in found))
+
+    def test_base_ten_with_rounding_question_is_not_flagged(self):  # E11 재측정: 432를 올림 → 500 (432는 그림에만 있다)
+        self.assertEqual(self.issues([{"type": "multiple_choice", "body": "다음 수 모형이 나타내는 수를 올림하여 백의 자리까지 나타낸 것은?",
+                                       "items": ["400", "430", "440", "500"], "answer": "④ 500",
+                                       "figure": {"kind": "base_ten", "hundreds": 4, "tens": 3, "ones": 2}}]), [])
+
+    def test_scene_counts_ignore_question_number_in_title(self):  # E20 재측정: 과학 문제의 모래 3·퇴적물 2 그림
+        self.assertEqual(self.issues([{"type": "multiple_choice", "title": "1", "answer": "② 화석",
+                                       "body": "다음 그림의 지층 모형에서 볼 수 있듯이, 생물의 몸이 파묻혀 만들어지는 이것은 무엇인가?",
+                                       "items": ["마그마", "화석", "대리암"],
+                                       "figure": {"kind": "scene", "emojis": ["🏖️", "🦴", "🧱"], "labels": ["모래", "뼈", "퇴적물"],
+                                                  "counts": [3, 1, 2]}}]), [])

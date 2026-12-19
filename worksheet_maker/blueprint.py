@@ -60,7 +60,8 @@ HTML·CSS·디자인·학습지 본문·정답은 쓰지 않는다. 모양과 �
   정답을 그대로 보여 주면 안 되는 그림은 가릴 칸을 적는다. 그림이 없으면 빈 글자.
 - 그림은 풀이에 실제로 쓰여야 한다: 세거나 읽거나 비교할 것이 그림에 있어야 한다. 이름표 단 카드 하나씩 놓는 장식 그림
   (예: 달걀·식초, 리본·가위)은 그림으로 세지 않으니 정하지 않는다. 그림 이름표에 정답 낱말을 쓰지 않는다.
-- 묶음 그림(groups)은 같은 수씩 묶을 때(곱셈·나눗셈)만 쓴다. 수가 다른 두 덩어리(덧셈·모으기·가르기)는 scene의 counts로 그린다.
+- 묶음 그림(groups)은 같은 수씩 묶을 때(곱셈·나눗셈)만 쓴다. 수가 다른 두 덩어리(덧셈·모으기·가르기)는 scene의 counts로 그린다. 나눗셈은 나눈 뒤 모습(몫)을 그리면 답이 보이므로 나누기 전 전체를 scene의 counts로 그린다.
+- 그림 카드에 그린 개수(counts)는 이름표의 수·문제의 수와 같게 한다(이름표가 '물건 13개'면 13개).
 - 수 모형·수직선은 문항에 나오는 수와 정답을 그 그림으로 확인할 수 있게 정한다(수직선 범위 안에 답이 있게).
 
 ## 그림 종류
@@ -108,10 +109,10 @@ def _figured(ws: Worksheet, index: int) -> bool:
     """문항에 풀이에 쓰이는 그림이 있는지. 한 도식을 뒤따르는 여러 문항이 함께 보면(사이에 문항·설명 글만) 모두 그림 있음.
     장식 그림(quality.is_decorative)은 그림으로 세지 않는다."""
     if has_figure(ws, index):
-        return not is_decorative(figure_of(ws, index))
+        return not is_decorative(figure_of(ws, index), ws.blocks[index])
     for block in reversed(ws.blocks[:index]):
         if block.type == "diagram":
-            return bool(block.diagram) and not is_decorative(block.diagram)
+            return bool(block.diagram) and not is_decorative(block.diagram, ws.blocks[index])
         if block.type not in QUESTION_TYPES and block.type != "text":
             return False
     return False
@@ -125,7 +126,7 @@ def compliance_issues(ws: Worksheet, plan: list[dict] | None, minimum: int) -> l
         found = []
         for number, (step, index) in enumerate(zip(plan, q_index), 1):
             if step.get("figure_kind") and not _figured(ws, index):
-                why = ("풀이에 쓰이지 않는 장식 그림(이름표 단 카드 하나씩)만 있습니다." if is_decorative(figure_of(ws, index))
+                why = ("풀이에 쓰이지 않는 장식 그림(이름표 단 카드 하나씩)만 있습니다." if is_decorative(figure_of(ws, index), ws.blocks[index])
                        else "그림이 없습니다.")
                 found.append(dict(category="figure", question=number,
                                   evidence=f"설계도에서 {step['figure_kind']} 그림을 정했는데 {why}", fix=fix))

@@ -43,10 +43,13 @@ def figure_of(ws: Worksheet, index: int) -> dict | None:
     return prev.diagram if prev is not None and prev.type == "diagram" and prev.diagram else None
 
 
-def is_decorative(fig) -> bool:
+def is_decorative(fig, block=None) -> bool:
     """이름표를 단 그림 카드가 하나씩만 있는 장면(달걀·식초, 리본·가위) — 세거나 읽을 것이 없는 장식 그림.
-    개수가 2개 넘는 카드(꽃 3송이·4송이)나 이름표 없는 낱말 카드는 풀이에 쓰이므로 장식이 아니다."""
+    개수가 2개 넘는 카드(꽃 3송이·4송이)나 이름표 없는 낱말 카드, 영어로 이름을 쓰는 낱말 카드(🍎 사과 → apple)는
+    풀이에 쓰이므로 장식이 아니다."""
     if not isinstance(fig, dict) or fig.get("kind") != "scene":
+        return False
+    if block is not None and re.fullmatch(r"\s*[A-Za-z][A-Za-z '’.,!?-]*", block.answer_text() or ""):
         return False
     emojis, labels = fig.get("emojis") or [], fig.get("labels") or []
     if not emojis or len(labels) < len(emojis) or not all(str(x).strip() for x in labels[:len(emojis)]):
@@ -96,5 +99,5 @@ def measure(ws: Worksheet) -> QualityReport:
         empty_answers=sum(1 for b in questions if b.type not in _NO_ANSWER_TYPES and not b.answer_text().strip()),
         repeated_openings=repeated,
         figure_mismatch=figure_problems,
-        decorative_figures=sum(is_decorative(figure_of(copy, i)) for i in q_index),
+        decorative_figures=sum(is_decorative(figure_of(copy, i), copy.blocks[i]) for i in q_index),
     )
