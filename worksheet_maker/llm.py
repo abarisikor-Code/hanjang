@@ -38,6 +38,7 @@ GENERATION_REQUEST_TIMEOUT = 60
 FALLBACK_REQUEST_TIMEOUT = 90
 GENERATION_TIME_BUDGET = 210
 DRAFT_TIME_BUDGET = 90
+MIN_REQUEST_SECONDS = 10  # 서버가 이보다 짧은 제한 시간(X-Server-Timeout)은 400으로 거절한다 — 보내지 않고 멈춘다
 BLUEPRINT_TIME_BUDGET = 30  # 설계도는 초안 예산 안에서 이만큼만 쓴다. 실패하면 설계도 없이 쓴다.
 BLUEPRINT_DRAFT_RESERVE = GENERATION_REQUEST_TIMEOUT + 15  # 설계도 뒤에도 초안 한 번(60초)과 대체 여유를 남긴다
 BLUEPRINT_MODEL: str | None = None  # 설계도 단계만 먼저 쓸 모델 (측정 도구의 --blueprint-model). None이면 고른 모델.
@@ -245,7 +246,7 @@ def _schema(want_content: bool, want_style: bool) -> dict:
 def _generate(client, model: str, prompt: str, files: list[Attachment], schema: dict) -> str:
     remaining = _remaining_time()
     if remaining is not None:
-        if remaining < 1:
+        if remaining < MIN_REQUEST_SECONDS:
             raise _BudgetExpired("남은 대기 시간이 너무 짧아 새 요청을 보내지 않고 멈췄어요. 검토하지 못한 초안은 완성본으로 내보내지 않았습니다.")
         # 새 생성에서는 공개 generate_content 통신을 써 요청당 1회와 남은 시간을 적용한다.
         from google.genai import types
@@ -791,7 +792,7 @@ def _make_blueprint(client, model: str, *, context: str, request: str, kind: str
 
     remaining = _remaining_time()
     limit = BLUEPRINT_TIME_BUDGET if remaining is None else min(BLUEPRINT_TIME_BUDGET, remaining - BLUEPRINT_DRAFT_RESERVE)
-    if limit < 3:  # 초안 시간이 모자라면 설계도를 건너뛴다(실패 기록 없음)
+    if limit < MIN_REQUEST_SECONDS:  # 초안 시간이 모자라면 설계도를 건너뛴다(실패 기록 없음)
         return None
     try:
         with generation_phase_budget(limit):

@@ -410,12 +410,40 @@ def figure_issues(ws: Worksheet) -> list[tuple[int, str]]:
                 found.append((num, f"수 모형 그림이 정답({shown})을 그대로 보여 줘요"))
             elif shown not in numbers:
                 found.append((num, f"수 모형 그림의 수({shown})가 문항의 수와 맞지 않아요"))
+        elif fig and fig.get("kind") == "base_ten":  # '수 모형이 나타내는 수'처럼 읽는 문항: 그림의 수가 글·보기·정답 어딘가에 있어야
+            shown = fig.get("hundreds", 0) * 100 + fig.get("tens", 0) * 10 + fig.get("ones", 0)
+            numbers = _ints(" ".join([text, *b.items, b.answer_text()]))
+            if numbers and shown not in numbers:
+                found.append((num, f"수 모형 그림의 수({shown})가 문항의 수와 맞지 않아요"))
         if fig and fig.get("kind") in _COUNT_FIGURES:
             a, c = (fig.get(k, 0) for k in _COUNT_FIGURES[fig["kind"]])
             words = " ".join([text, *b.items, b.answer_text(), b.solution])
-            numbers = {int(x) for x in re.findall(r"\d+", words)}
+            numbers = _ints(words)
             if numbers and a * c not in numbers and not {a, c} <= numbers:
                 found.append((num, f"그림의 수({a * c})가 문제의 수와 맞지 않습니다."))
+            elif (fig["kind"] == "groups" and numbers and a * c not in numbers and a > 1 and c > 1
+                  and not re.search(r"씩|묶음|배|곱|나누|나눗|×|÷|똑같이|모둠", words)):
+                found.append((num, "묶음 그림은 같은 수씩 묶을 때 씁니다 — 수가 다른 두 덩어리(덧셈·모으기)는 "
+                                   "그림 카드(scene)의 counts로 그려 주세요"))
+        if fig and fig.get("kind") == "number_line":
+            start, end = fig.get("start"), fig.get("end")
+            answer = number(re.sub(r"[^\d/.\s]", "", b.answer_text()).strip() or "x")
+            if (answer is not None and all(isinstance(v, (int, float)) for v in (start, end))
+                    and not min(start, end) <= answer <= max(start, end)):
+                found.append((num, f"정답({_fmt_num(float(answer))})이 수직선 범위({_fmt_num(start)}~{_fmt_num(end)}) 밖이라 "
+                                   "그림으로 확인할 수 없어요"))
+        if fig and fig.get("kind") == "scene":  # 그림 카드 이름표에 한국어 정답이 그대로 (지도·순서도는 읽는 자료라 제외)
+            labels = [str(x) for x in fig.get("labels") or []]
+            if b.type == "fill_blank":
+                answers = re.findall(r"\[\[(.*?)\]\]", b.body)
+            elif b.type == "short_answer" and not re.search(r"중에서|중 |고르|찾아|어느 것|어떤 것|무엇인지", text):
+                answers = [b.answer_text()]
+            else:
+                answers = []
+            hit = next((a.strip() for a in answers
+                        if re.fullmatch(r"[가-힣 ]{2,20}", a.strip()) and any(a.strip() in x for x in labels)), None)
+            if hit:
+                found.append((num, f"정답 '{hit}'가 그림 카드 이름표에 그대로 보여요"))
         if fig and fig.get("kind") in ("thermometer", "cylinder") and fig.get("show_reading"):
             raw = re.sub(r"[^\d/.\-\s]", "", b.answer_text()).strip()
             answer = number(raw.lstrip("-").strip() or "x")
@@ -424,6 +452,11 @@ def figure_issues(ws: Worksheet) -> list[tuple[int, str]]:
             if answer is not None and answer == fig.get("value"):
                 found.append((num, f"그림에 정답 숫자({_fmt_num(fig.get('value'))})가 적혀 있어요 — 읽은 값 보이기를 꺼 주세요"))
     return found
+
+
+def _ints(text: str) -> set[int]:
+    """글 속 정수들. '3,520,000'의 천 단위 쉼표는 붙여 읽는다."""
+    return {int(x) for x in re.findall(r"\d+", re.sub(r"(?<=\d),(?=\d{3})", "", text))}
 
 
 def _fmt_num(v) -> str:

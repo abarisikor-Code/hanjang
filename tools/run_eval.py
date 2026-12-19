@@ -30,7 +30,7 @@ from worksheet_maker.schema import Worksheet  # noqa: E402
 KEY_NAME = "GEMINI_API_KEY_AUDIT"
 SUMMARY_FIELDS = ["id", "grade", "subject", "kind", "status", "model_used", "fallback", "seconds", "questions", "with_figure",
                   "figure_ratio", "question_types", "program_issues", "figure_mismatch", "empty_answers", "repeated_openings", "warnings",
-                  "minimum_figures", "planned_figures"]
+                  "minimum_figures", "planned_figures", "decorative_figures"]
 RUBRIC_FIELDS = ["id", "정확성", "수준", "문항다양성", "그림문항일치", "완성도", "메모"]
 
 

@@ -432,3 +432,65 @@ class CountFigureIssueTests(unittest.TestCase):
             {"type": "short_answer", "body": "묶음은 몇 개인지 세어 보세요.", "answer": "",
              "figure": {"kind": "groups", "groups": 3, "per_group": 2}},
         ]), [])
+
+
+class FigureQualityChecksTests(unittest.TestCase):
+    """2026-12-19 4단계 측정에서 직접 읽어 찾은 틀린 그림들."""
+
+    def issues(self, blocks):
+        from worksheet_maker import verify
+        return [m for _, m in verify.figure_issues(ws(blocks))]
+
+    def test_groups_used_for_unequal_addition_is_flagged(self):
+        found = self.issues([{"type": "essay", "body": "사과 2개와 사과 5개를 합쳤을 때 전체 사과가 7개가 되는 이유를 말해 보세요.",
+                              "answer": "2와 5를 모으면 7", "figure": {"kind": "groups", "groups": 2, "per_group": 5}}])
+        self.assertTrue(any("같은 수씩" in m for m in found))
+
+    def test_groups_with_equal_group_words_is_not_flagged(self):
+        self.assertEqual(self.issues([{"type": "short_answer", "body": "5개씩 2묶음이면 모두 몇 개인지 쓰세요.", "answer": "",
+                                       "figure": {"kind": "groups", "groups": 2, "per_group": 5}}]), [])
+
+    def test_base_ten_reading_question_with_other_number_is_flagged(self):
+        found = self.issues([{"type": "multiple_choice", "body": "다음 수 모형이 나타내는 수는 얼마인가요?",
+                              "items": ["3520000", "352000", "3502000", "3250000"], "answer": "① 3520000",
+                              "figure": {"kind": "base_ten", "hundreds": 3, "tens": 5, "ones": 2}}])
+        self.assertTrue(any("수 모형 그림의 수(352)" in m for m in found))
+        self.assertEqual(self.issues([{"type": "multiple_choice", "body": "다음 수 모형이 나타내는 수는 얼마인가요?",
+                                       "items": ["352", "325", "235"], "answer": "① 352",
+                                       "figure": {"kind": "base_ten", "hundreds": 3, "tens": 5, "ones": 2}}]), [])
+
+    def test_number_line_answer_outside_range_is_flagged(self):
+        found = self.issues([{"type": "fill_blank", "body": "규칙에 따라 빈칸에 알맞은 수를 써 보세요. 10000, 20000, [[30000]], 40000",
+                              "answer": "30000", "figure": {"kind": "number_line", "start": 10000, "end": 10100, "step": 100}}])
+        self.assertTrue(any("수직선" in m for m in found))
+        self.assertEqual(self.issues([{"type": "short_answer", "body": "34를 십의 자리에서 버림하면?", "answer": "30",
+                                       "figure": {"kind": "number_line", "start": 0, "end": 50, "step": 10, "marks": [34]}}]), [])
+
+    def test_korean_answer_on_scene_label_is_flagged(self):
+        blank = self.issues([{"type": "fill_blank", "body": "신분증을 확인하고 [[투표용지]]를 받았습니다.", "answer": "투표용지",
+                              "figure": {"kind": "scene", "emojis": ["🗳️", "📃"], "labels": ["투표함", "투표용지"]}}])
+        self.assertTrue(any("투표용지" in m and "이름표" in m for m in blank))
+        short = self.issues([{"type": "short_answer", "body": "조개 화석이 나온 곳은 옛날에 어떤 곳이었는지 쓰세요.", "answer": "바다",
+                              "figure": {"kind": "scene", "emojis": ["🐚", "🌊"], "labels": ["조개 화석", "옛 바다"]}}])
+        self.assertTrue(any("바다" in m for m in short))
+
+    def test_map_labels_are_data_not_leak(self):
+        self.assertEqual(self.issues([{"type": "short_answer", "body": "다음 지도에서 가줄 3열에 있는 곳을 쓰세요.", "answer": "중앙도서관",
+                                       "figure": {"kind": "map_grid", "rows": 3, "cols": 3, "labels": ["중앙도서관"],
+                                                  "emojis": ["🏫"], "at_rows": [1], "at_cols": [3]}}]), [])
+
+
+class DecorativeFigureTests(unittest.TestCase):
+    def test_labeled_single_cards_are_decorative(self):
+        from worksheet_maker.quality import is_decorative
+        self.assertTrue(is_decorative({"kind": "scene", "emojis": ["🥚", "🧪"], "labels": ["달걀 껍데기", "식초"], "counts": [1, 1]}))
+        self.assertFalse(is_decorative({"kind": "scene", "emojis": ["🌹", "🌼"], "labels": ["빨간 꽃", "파란 꽃"], "counts": [3, 4]}))
+        self.assertFalse(is_decorative({"kind": "scene", "emojis": ["🐶"]}))  # 이름표 없는 낱말 카드
+        self.assertFalse(is_decorative({"kind": "clock", "hour": 3, "minute": 0}))
+
+    def test_decorative_figures_counted_in_measure(self):
+        from worksheet_maker.quality import measure
+        r = measure(ws([{"type": "short_answer", "body": "가", "answer": "1",
+                         "figure": {"kind": "scene", "emojis": ["🎀"], "labels": ["리본"], "counts": [1]}},
+                        {"type": "short_answer", "body": "나", "answer": "2", "figure": CLOCK}]))
+        self.assertEqual((r.with_figure, r.decorative_figures), (2, 1))

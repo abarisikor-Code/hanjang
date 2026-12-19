@@ -116,6 +116,14 @@ class ComplianceTest(unittest.TestCase):
         ]), None, 2)
         self.assertEqual(found, [])
 
+    def test_decorative_scene_does_not_satisfy_plan_or_minimum(self):
+        deco = {"kind": "scene", "emojis": ["🥚", "🧪"], "labels": ["달걀", "식초"], "counts": [1, 1]}
+        blocks = [{"type": "short_answer", "body": "식초에 달걀 껍데기를 넣으면 어떻게 되나요?", "answer": "기포가 생긴다", "figure": deco}]
+        found = blueprint.compliance_issues(ws(blocks), [q(figure_kind="scene")], 1)
+        self.assertEqual([i["question"] for i in found], [1])
+        self.assertIn("장식", found[0]["evidence"])
+        self.assertEqual(len(blueprint.compliance_issues(ws(blocks), None, 1)), 1)
+
     def test_shortfall_without_plan(self):
         one = [{"type": "short_answer", "body": "몇 시인가요?", "answer": "3시", "figure": {"kind": "clock", "hour": 3, "minute": 0}},
                {"type": "short_answer", "body": "1 + 1 = ?", "answer": "2"}]
@@ -123,6 +131,18 @@ class ComplianceTest(unittest.TestCase):
         self.assertEqual([(i["category"], i["question"]) for i in found], [("figure", 0)])
         two = [one[0], {**one[1], "figure": {"kind": "array", "rows": 1, "cols": 2}}]
         self.assertEqual(blueprint.compliance_issues(ws(two), None, 2), [])
+
+
+class FigureGuidanceTest(unittest.TestCase):
+    def test_prompt_forbids_decorative_and_leaking_figures(self):
+        text = blueprint.build_prompt(context="초등 3학년 수학", request="", kind="standard", n=4, minimum=1)
+        self.assertIn("장식", text)
+        self.assertIn("이름표", text)
+        self.assertIn("같은 수씩", text)
+
+    def test_kind_descriptions_say_when_to_use_groups_and_scene(self):
+        self.assertIn("같은 수씩", diagrams.KINDS["groups"][1])
+        self.assertIn("정답", diagrams.KINDS["scene"][1])
 
 
 if __name__ == "__main__":

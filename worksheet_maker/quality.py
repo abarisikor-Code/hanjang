@@ -26,9 +26,33 @@ class QualityReport:
     empty_answers: int  # 정답이 빈 문항 수 (그리기 제외)
     repeated_openings: int  # 앞 문항과 문장 첫머리가 같은 문항 수
     figure_mismatch: int = 0  # 그림과 문항의 수가 맞지 않는 곳 (verify.figure_issues)
+    decorative_figures: int = 0  # 풀이에 쓰이지 않는 장식 그림이 붙은 문항 수 (is_decorative)
 
     def as_dict(self) -> dict:
         return asdict(self)
+
+
+def figure_of(ws: Worksheet, index: int) -> dict | None:
+    """index번째 문항에 붙은 그림 (문항 안 그림, 또는 바로 앞 도식 블록). 없으면 None."""
+    blocks = ws.blocks
+    if not 0 <= index < len(blocks) or blocks[index].type not in QUESTION_TYPES:
+        return None
+    if blocks[index].figure:
+        return blocks[index].figure
+    prev = blocks[index - 1] if index > 0 else None
+    return prev.diagram if prev is not None and prev.type == "diagram" and prev.diagram else None
+
+
+def is_decorative(fig) -> bool:
+    """이름표를 단 그림 카드가 하나씩만 있는 장면(달걀·식초, 리본·가위) — 세거나 읽을 것이 없는 장식 그림.
+    개수가 2개 넘는 카드(꽃 3송이·4송이)나 이름표 없는 낱말 카드는 풀이에 쓰이므로 장식이 아니다."""
+    if not isinstance(fig, dict) or fig.get("kind") != "scene":
+        return False
+    emojis, labels = fig.get("emojis") or [], fig.get("labels") or []
+    if not emojis or len(labels) < len(emojis) or not all(str(x).strip() for x in labels[:len(emojis)]):
+        return False
+    counts = fig.get("counts") or [1] * len(emojis)
+    return all((c if isinstance(c, (int, float)) else 1) <= 1 for c in counts)
 
 
 def has_figure(ws: Worksheet, index: int) -> bool:
@@ -72,4 +96,5 @@ def measure(ws: Worksheet) -> QualityReport:
         empty_answers=sum(1 for b in questions if b.type not in _NO_ANSWER_TYPES and not b.answer_text().strip()),
         repeated_openings=repeated,
         figure_mismatch=figure_problems,
+        decorative_figures=sum(is_decorative(figure_of(copy, i)) for i in q_index),
     )

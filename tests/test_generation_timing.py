@@ -102,7 +102,7 @@ class GenerationTimingTests(unittest.TestCase):
                     send.return_value = response
                 client = llm._generation_client('offline-test-key')
                 try:
-                    with llm.generation_budget(10):
+                    with llm.generation_budget(20):
                         if isinstance(response, Exception):
                             with self.assertRaises(Exception) as raised:
                                 llm._generate(client, 'gemini-3.6-flash', '검사', [], {'type':'object'})
@@ -112,6 +112,6 @@ class GenerationTimingTests(unittest.TestCase):
                     self.assertEqual(send.call_count, 1)
                     sent = send.call_args.args[0]
                     self.assertIn(':generateContent', sent.url.path)
-                    self.assertLessEqual(sent.extensions['timeout']['read'], 10)
+                    self.assertLessEqual(sent.extensions['timeout']['read'], 20)
                 finally:
                     client.close()

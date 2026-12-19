@@ -21,7 +21,7 @@ SHADE = "#bdbdbd"  # 흑백 레이저 프린터에서 옅은 회색으로 나오
 
 # 종류: (한국어 이름, AI·사용자용 형식 설명, 기본값)
 KINDS: dict[str, tuple[str, str, dict]] = {
-    "groups": ("묶음 그림", "곱셈·나눗셈. groups(묶음 수 1~20), per_group(묶음마다 개수 1~20), "
+    "groups": ("묶음 그림", "곱셈·나눗셈처럼 같은 수씩 묶을 때만(수가 다른 두 덩어리의 덧셈·모으기는 scene의 counts). groups(묶음 수 1~20), per_group(묶음마다 개수 1~20), "
                "item(circle|square|star|triangle 또는 상황에 맞는 이모지 하나, 예: 🌰 ⚽ 🍎), "
                "group_label(묶음 아래 글자, 선택)", {"groups": 3, "per_group": 4, "item": "circle", "group_label": ""}),
     "array": ("배열", "곱셈의 배열. rows(줄 1~15), cols(칸 1~15)", {"rows": 3, "cols": 5}),
@@ -39,7 +39,7 @@ KINDS: dict[str, tuple[str, str, dict]] = {
               "polygon|circle), sides(polygon의 변 수 3~10), side_labels(변 길이 글자 목록, 예: ['5 cm','3 cm']), "
               "radius_label(circle의 반지름 글자)", {"shape": "rectangle", "sides": 5, "side_labels": [], "radius_label": ""}),
     "angle": ("각도", "degrees(1~359), show_value(false면 각도 자리에 □)", {"degrees": 60, "show_value": True}),
-    "scene": ("그림 카드", "장면을 보여 주는 간단한 흑백 그림. emojis(이모지 목록 1~6개, 예: ['🏪','🍎','🧒']), "
+    "scene": ("그림 카드", "세거나(counts) 고를 것이 있는 간단한 흑백 그림. 이름표만 단 장식으로 쓰지 않고, 이름표에 정답 낱말을 쓰지 않는다. emojis(이모지 목록 1~6개, 예: ['🏪','🍎','🧒']), "
               "labels(각 그림 아래 글자 목록), counts(각 그림을 몇 개 그릴지 1~10, 생략하면 1)",
               {"emojis": ["🏪", "🍎", "🧒"], "labels": ["가게", "사과", "민수"], "counts": [1, 3, 1]}),
     "pictograph": ("그림그래프", "그림그래프. labels(항목 이름), values(수), emoji(그림 하나, 예: 🙂), big(큰 그림 하나가 나타내는 수, 기본 10), "

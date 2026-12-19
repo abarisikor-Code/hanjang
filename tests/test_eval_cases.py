@@ -122,6 +122,7 @@ class RunEvalTest(unittest.TestCase):
             rows = _rows(Path(d) / "summary.csv")
             saved = json.loads((Path(d) / "E01.json").read_text(encoding="utf-8"))
         self.assertEqual((rows[0]["planned_figures"], rows[0]["minimum_figures"]), ("3", "2"))
+        self.assertEqual(rows[0]["decorative_figures"], "0")
         self.assertTrue(any(e["event"] == "blueprint" for e in saved["diagnostics"]))
 
     def test_other_failure_is_recorded_and_run_continues(self):
