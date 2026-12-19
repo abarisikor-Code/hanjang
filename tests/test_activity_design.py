@@ -61,6 +61,53 @@ class ActivityDesignTests(unittest.TestCase):
         self.assertEqual(block.items, ['표의 단위를 확인합니다.', '조건은 읽지 않아도 됩니다.'])
         self.assertEqual(block.answer, '(1) O (2) X')
 
+    def test_single_ox_statement_with_choice_markers_is_kept(self):
+        # 2026-12 측정: 가벼운 모델이 진술문 하나를 body에, 'O'/'X' 고르기 표시를 items에 넣어 탐구 설계가 통째로 실패했다.
+        cases = [
+            ('표본 A를 통해 과거 이곳이 강가 환경이었음을 추리할 수 있다.', '(1) O', '(1) O'),
+            ('공룡이 죽은 뒤 가장 먼저 일어나는 일은 흙모래에 파묻히는 것이다.', '(2) X', '(1) X'),
+            ('공룡이 죽은 뒤 가장 먼저 일어나는 일은 흙모래에 파묻히는 것이다.', 'X', '(1) X'),
+        ]
+        for body, answer, expected in cases:
+            plan = sample_plan()
+            plan['questions'][0].update(type='ox', body=body, items=['(1) O', '(2) X'], answer=answer)
+            with self.subTest(answer=answer):
+                ws = llm._postprocess(activity.to_worksheet(plan, 2, kind='inquiry'), 4)
+                block = next(b for b in ws.blocks if b.type == 'ox')
+                self.assertEqual(block.items, [body])
+                self.assertEqual(block.answer, expected)
+
+    def test_ox_question_without_a_statement_becomes_an_o_x_choice(self):
+        plan = sample_plan()
+        body = "나 안은 장소 부족 문제를 해결하는 데 알맞은 근거를 가지고 있는지 O, X로 답하세요."
+        plan['questions'][0].update(type='ox', body=body, items=['O', 'X'], answer='X')
+        ws = llm._postprocess(activity.to_worksheet(plan, 2, kind='inquiry'), 4)
+        block = next(b for b in ws.blocks if b.type == 'multiple_choice')
+        self.assertEqual(block.body, body)
+        self.assertEqual(block.items, ['O', 'X'])
+        self.assertEqual(block.answer[:1], '②')
+
+    def test_ox_statement_in_body_with_empty_items_is_kept(self):
+        plan = sample_plan()
+        body = '화석은 옛날 생물의 생김새를 알려 준다.'
+        plan['questions'][0].update(type='ox', body=body, items=[], answer='O')
+        ws = activity.to_worksheet(plan, 2, kind='inquiry')
+        block = next(b for b in ws.blocks if b.type == 'ox')
+        self.assertEqual((block.items, block.answer), ([body], '(1) O'))
+
+    def test_several_single_ox_questions_are_not_counted_as_bare_calculations(self):
+        plan = sample_plan()
+        extra = [{'action': '자료 파악', 'type': 'ox', 'body': f'표본 {name}는 강가에서 발견되었다.', 'items': ['(1) O', '(2) X'],
+                  'answer': '(1) O', 'solution': '자료에 그렇게 나와 있어요.'} for name in 'AB']
+        plan['questions'] = extra + plan['questions']
+        self.assertIsNotNone(activity.to_worksheet(plan, 4, kind='inquiry'))
+
+    def test_ox_markers_without_any_answer_letter_are_still_rejected(self):
+        plan = sample_plan()
+        plan['questions'][0].update(type='ox', body='알맞은지 확인해 보세요.', items=['(1)', '(2)'], answer='(1)')
+        with self.assertRaisesRegex(ValueError, 'O/X'):
+            activity.to_worksheet(plan, 2, kind='inquiry')
+
     def test_fractional_won_is_rejected_but_subunits_are_allowed(self):
         for rows in [[['물품', '가격'], ['동화책', '3.50원']], [['물품', '가격(원)'], ['동화책', '3.50']]]:
             plan = sample_plan()

@@ -250,20 +250,22 @@ def to_worksheet(plan: dict, n_questions: int, kind: str = "standard") -> Worksh
                 answer = CIRCLED[items.index(answer.strip())]
             if not 2 <= len(items) <= 5 or answer.strip()[:1] not in CIRCLED[:len(items)]:
                 raise ValueError("선택지와 정답이 맞지 않습니다.")
-        if question_kind == "ox" and not items:
+        if question_kind == "ox" and not items and not re.search(r"[OXox○×]", answer):
             raise ValueError("O/X 진술문이 없습니다.")
+        title = ""
         if question_kind == "ox" and all(re.fullmatch(r"[\s()0-9.OXox]+", item) for item in items):
             parts = re.split(r"\(\d{1,2}\)\s*", question["body"])
-            if len(parts) < 3 or not all(part.strip() for part in parts[1:]):
-                raise ValueError("O/X 선택지에 진술문 대신 정답 조합만 있습니다.")
-            body = parts[0].strip()
-            items = [part.strip() for part in parts[1:]]
+            if len(parts) >= 3 and all(part.strip() for part in parts[1:]):
+                body = parts[0].strip()
+                items = [part.strip() for part in parts[1:]]
+            else:  # 진술문 하나를 body에, 'O'/'X' 고르기 표시를 items에 둔 경우
+                question_kind, title, body, items, answer = _single_ox(question["body"], answer)
         else:
             body = question["body"]
         if kind == "inquiry" and question.get("stage", "자료 조사") != stage:
             stage = question.get("stage", "자료 조사")
             blocks.append(Block(type="section", title=stage))
-        blocks.append(Block(type=question_kind, body=body, items=items, answer=answer,
+        blocks.append(Block(type=question_kind, title=title, body=body, items=items, answer=answer,
                             solution=question["solution"], lines=4 if question_kind == "essay" else 1 if question_kind == "short_answer" else 0,
                             figure=diagrams.normalize(question.get("figure_json") or "")))
     if kind == "inquiry":
@@ -274,6 +276,23 @@ def to_worksheet(plan: dict, n_questions: int, kind: str = "standard") -> Worksh
     if issues:
         raise ValueError(" / ".join(issues))
     return ws
+
+
+def _single_ox(body: str, answer: str) -> tuple[str, str, str, list[str], str]:
+    """O/X 진술문 하나가 body에 있고 items에는 고르기 표시('(1) O', '(2) X')만 있는 문항을 살린다.
+    진술문이 남으면 O/X 한 줄 문항(정답 '(1) O'), 진술문 없이 'O, X로 답하세요' 같은 질문뿐이면 O·X 고르기 선택형으로 바꾼다."""
+    from . import verify
+    from .render import CIRCLED
+
+    letters = re.findall(r"[OXox○×]", answer)
+    if not letters:
+        raise ValueError("O/X 선택지에 진술문 대신 정답 조합만 있습니다.")
+    mark = "O" if letters[-1] in "Oo○" else "X"
+    block = Block(type="ox", body=body, answer=f"(1) {mark}")
+    verify.repair_ox(block)
+    if block.items:
+        return "ox", block.title, "", block.items, f"(1) {mark}"
+    return "multiple_choice", "", body.strip(), ["O", "X"], f"{CIRCLED[0 if mark == 'O' else 1]} {mark}"
 
 
 def context_issues(ws: Worksheet) -> list[str]:
@@ -301,6 +320,8 @@ def context_issues(ws: Worksheet) -> list[str]:
     phrases = ("분모가 같은 분수의", "소수 두 자리 수", "덧셈", "뺄셈", "의 계산 결과로 알맞은 것을 골라 보세요", "의 몫을 골라 보세요",
                "를 계산한 값은 얼마인가요", "를 계산하면 얼마인가요", "을 계산하면 얼마인가요", "를 더한 값은 얼마인가요", "와", "과")
     for index, block in enumerate(questions):
+        if not block.body.strip():  # O/X 진술문은 items에 있다 — 판단할 질문 글이 없으면 계산 문항으로 세지 않는다
+            continue
         text = re.sub(r"\[[^]]+\]", "", block.body)
         for phrase in phrases:
             text = text.replace(phrase, "")
