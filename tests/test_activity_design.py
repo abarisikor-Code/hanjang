@@ -176,3 +176,55 @@ class ActivityDesignTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class ActivityFigureTests(unittest.TestCase):
+    THERMO = json.dumps({'kind': 'thermometer', 'value': 25}, ensure_ascii=False)
+
+    def plan_with(self, figure_json):
+        plan = sample_plan()
+        plan['questions'][0]['figure_json'] = figure_json
+        plan['questions'][1]['figure_json'] = ''
+        return plan
+
+    def test_schema_requires_figure_json(self):
+        item = activity.response_schema()['properties']['questions']['items']
+        self.assertIn('figure_json', item['properties'])
+        self.assertIn('figure_json', item['required'])
+
+    def test_prompt_explains_figure_json(self):
+        prompt = activity.build_prompt(context='5학년 과학', request='온도', n_questions=4, kind='inquiry')
+        self.assertIn('figure_json', prompt)
+        self.assertIn('thermometer', prompt)
+        self.assertNotIn('그림 설계·', prompt)
+
+    def test_figure_goes_into_question_block(self):
+        ws = activity.to_worksheet(self.plan_with(self.THERMO), 2)
+        questions = [b for b in ws.blocks if b.type in QUESTION_TYPES]
+        self.assertEqual(questions[0].figure['kind'], 'thermometer')
+        self.assertEqual(questions[1].figure, {})
+
+    def test_broken_figure_keeps_worksheet(self):
+        ws = activity.to_worksheet(self.plan_with('엉망'), 2)
+        self.assertEqual([b.figure for b in ws.blocks if b.type in QUESTION_TYPES], [{}, {}])
+
+    def test_old_plan_without_figure_json(self):
+        ws = activity.to_worksheet(sample_plan(), 2)
+        self.assertEqual(len([b for b in ws.blocks if b.type in QUESTION_TYPES]), 2)
+
+    def test_review_prompt_shows_figure(self):
+        text = activity.review_prompt(self.plan_with(self.THERMO), context='c', request='r', kind='inquiry', n_questions=2)
+        self.assertIn('thermometer', text)
+
+    def test_partial_repair_keeps_forgotten_figure(self):
+        from worksheet_maker import partial_repair
+        draft = self.plan_with(self.THERMO)
+        fixed = dict(draft['questions'][0], body='고친 질문', figure_json='')
+        out = partial_repair.apply(draft, {'header': {}, 'question_edits': [{'at': 0, 'delete': 1, 'values': [fixed]}],
+                                           'material_edits': []}, 'activity')
+        self.assertEqual(out['questions'][0]['body'], '고친 질문')
+        self.assertEqual(out['questions'][0]['figure_json'], self.THERMO)
+        changed = dict(fixed, figure_json=json.dumps({'kind': 'cylinder', 'value': 40}))
+        out = partial_repair.apply(draft, {'header': {}, 'question_edits': [{'at': 0, 'delete': 1, 'values': [changed]}],
+                                           'material_edits': []}, 'activity')
+        self.assertIn('cylinder', out['questions'][0]['figure_json'])

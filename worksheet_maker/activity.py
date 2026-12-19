@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import re
 
+from . import diagrams
 from .schema import Block, Worksheet
 
 
@@ -38,6 +39,7 @@ def response_schema() -> dict:
             "items": texts,
             "answer": text,
             "solution": text,
+            "figure_json": text,  # 이 문항만 보는 그림의 도식 설계도 JSON. 없으면 빈 글자 (선택 칸이면 가벼운 모델이 늘 비운다)
         })},
     })
 
@@ -95,6 +97,9 @@ def build_prompt(*, context: str, request: str, n_questions: int, kind: str = "s
    마지막 문제는 앞에서 준비한 내용을 써서 purpose를 실제로 달성한다. 기본·탐구형의 마지막 action은 '결과물 완성'이고,
    평가지 마지막 action은 조건에 맞는 결정·비교·완성·이유 설명 중 하나다. 개념 O/X로 끝내지 않는다.
    같은 식을 먼저 고르게 하고 바로 다음 문항에서 그 식을 계산하게 하는 쌍을 반복하지 않는다. 독립적인 맨 식 계산은 전체의 1/5 이하로 한다.
+   figure_json: 그 문항 하나만 보고 푸는 그림(온도계 눈금 읽기, 지도에서 위치 찾기, 빈 말풍선 채우기 등)이 도움이 되면
+   아래 '문항 그림 형식'의 JSON 문자열로 쓴다. 그림이 없으면 빈 문자열이다. 그림의 수·말은 자료·정답과 맞아야 하고,
+   정답이 될 값·말은 show_reading:false·hide 등으로 가린다. 그림이 있는 문항은 '다음 그림을 보고'처럼 쓴다.
 5. 활동은 한 가지 배울 내용 안에서 이어지게 한다. 문항을 복잡하게 만들거나 학년 밖 개념으로 넓히지 않는다.
    저학년·기초는 한 문항에 짧은 행동 하나만 요구하고, 선택도 두 가지 중에서 고르는 정도로 한다.
    앞 문제의 오답이 뒤 문제로 번지지 않게 자료·조건은 다시 확인할 수 있게 둔다. 다른 문항의 정답은 알려주지 않는다.
@@ -108,7 +113,10 @@ def build_prompt(*, context: str, request: str, n_questions: int, kind: str = "s
    공동 자료의 의견·조건을 실제 문항에서 인용해 대안을 비교하고 결정한다. 계산 문제 뒤에 '회의란 무엇인가' 같은 사회 용어 문제를 따로 붙이지 않는다.
 
 출력 전에 검사한다: 관심사 이름만 다른 계산 반복인가? 마지막 문제를 풀면 목적을 실제로 달성하는가?
-앞의 조건을 못 지켰으면 스스로 고친 설계만 제출한다. HTML·CSS·그림 설계·장황한 개념 정리는 만들지 않는다.
+앞의 조건을 못 지켰으면 스스로 고친 설계만 제출한다. HTML·CSS·장황한 개념 정리는 만들지 않는다. 그림은 figure_json 설계도로만 쓴다.
+
+## 문항 그림 형식 (figure_json, 예: {{"kind": "thermometer", "value": 25, "show_reading": false}})
+{diagrams.guide()}
 """
 
 
@@ -256,7 +264,8 @@ def to_worksheet(plan: dict, n_questions: int, kind: str = "standard") -> Worksh
             stage = question.get("stage", "자료 조사")
             blocks.append(Block(type="section", title=stage))
         blocks.append(Block(type=question_kind, body=body, items=items, answer=answer,
-                            solution=question["solution"], lines=4 if question_kind == "essay" else 1 if question_kind == "short_answer" else 0))
+                            solution=question["solution"], lines=4 if question_kind == "essay" else 1 if question_kind == "short_answer" else 0,
+                            figure=diagrams.normalize(question.get("figure_json") or "")))
     if kind == "inquiry":
         blocks.append(Block(type="reflection", items=["자료를 근거로 문제를 살펴봤어요.", "여러 해결 방법을 비교했어요.", "선택한 해결안의 이유를 설명할 수 있어요."]))
     ws = Worksheet(title=plan["title"], subject=plan.get("subject", ""), unit=plan.get("unit", ""), kind=kind,

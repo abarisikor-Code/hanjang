@@ -179,6 +179,7 @@ tr { break-inside: avoid; }
 .q-fig .dg { max-height: 70mm; }
 .q-fig.side { float: right; width: 34%; max-width: 50mm; margin: 0 0 1.5mm 3mm; }  /* 글보다 앞에 두어 글이 그림 옆을 흐른다 */
 .q-fig.below { width: 100%; max-width: 120mm; margin: 2mm auto 1mm; }
+.wt-test .q-fig.side { width: 44%; }  /* 2단 평가지는 칸이 좁아 옆 그림의 눈금 숫자가 너무 작아지지 않게 */
 .q-text p:first-of-type { font-weight: 500; }
 
 .line { height: var(--line-h); border-bottom: var(--b1) solid #777; }

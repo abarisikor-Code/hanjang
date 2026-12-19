@@ -324,3 +324,70 @@ class DeferredMinorsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MeasureFigureIssueTests(unittest.TestCase):
+    def check(self, show, answer):
+        from worksheet_maker.verify import figure_issues
+        w = Worksheet(title='온도', blocks=[Block(type='short_answer', body='다음 온도계가 가리키는 온도는 몇 °C인가요?',
+                                                  answer=answer, figure={'kind': 'thermometer', 'value': 25, 'show_reading': show})])
+        return [m for _, m in figure_issues(w) if '정답 숫자' in m]
+
+    def test_shown_reading_equal_to_answer(self):
+        self.assertTrue(self.check(True, '25 °C'))
+        self.assertTrue(self.check(True, '25'))
+
+    def test_hidden_or_different(self):
+        self.assertFalse(self.check(False, '25 °C'))
+        self.assertFalse(self.check(True, '30 °C'))
+
+    def test_cylinder_too(self):
+        from worksheet_maker.verify import figure_issues
+        w = Worksheet(title='부피', blocks=[Block(type='short_answer', body='물의 부피는?', answer='60 mL',
+                                                  figure={'kind': 'cylinder', 'value': 60, 'show_reading': True})])
+        self.assertTrue(any('정답 숫자' in m for _, m in figure_issues(w)))
+
+    def test_negative_temperature(self):
+        from worksheet_maker.verify import figure_issues
+        w = Worksheet(title='온도', blocks=[Block(type='short_answer', body='온도는?', answer='-5 °C',
+                                                  figure={'kind': 'thermometer', 'min': -20, 'max': 20, 'value': -5, 'show_reading': True})])
+        self.assertTrue(any('정답 숫자' in m for _, m in figure_issues(w)))
+
+
+class TalkFigureCheckTests(unittest.TestCase):
+    TALK = {'kind': 'dialogue', 'names': ['민수', '지아'], 'texts': ['I like apples.', 'Me too.']}
+
+    def test_dialogue_is_a_source_for_above_dialogue(self):
+        from worksheet_maker.verify import missing_sources
+        q = {'type': 'short_answer', 'body': '위 대화를 읽고 민수가 좋아하는 것을 쓰세요.', 'answer': '사과'}
+        block = ws([{'type': 'diagram', 'body': '대화', 'diagram': self.TALK}, q])
+        self.assertEqual(missing_sources(block), [])
+        inside = ws([{**q, 'figure': self.TALK}])
+        self.assertEqual(missing_sources(inside), [])
+        scene = ws([{'type': 'diagram', 'body': '그림', 'diagram': {'kind': 'scene', 'emojis': ['🍎']}}, q])
+        self.assertTrue(missing_sources(scene))
+
+    def test_compass_and_seesaw_words_are_not_other_sources(self):
+        from worksheet_maker.verify import missing_sources
+        compass = ws([{'type': 'short_answer', 'body': '다음 방위표에서 □에 알맞은 방위를 쓰세요.', 'answer': '동',
+                       'figure': {'kind': 'compass', 'hide': ['동']}}])
+        self.assertEqual(missing_sources(compass), [])
+        seesaw = ws([{'type': 'short_answer', 'body': '위 시소에서 더 무거운 쪽은?', 'answer': '왼쪽',
+                      'figure': {'kind': 'balance', 'tilt': 'left'}}])
+        self.assertEqual(missing_sources(seesaw), [])
+
+    def test_dialogue_comprehension_is_not_answer_shown(self):
+        from worksheet_maker.verify import answer_shown
+        talk = {'kind': 'dialogue', 'texts': ['What do you like?', 'I like apples.']}
+        block = ws([{'type': 'diagram', 'body': '대화', 'diagram': talk},
+                    {'type': 'short_answer', 'body': '위 대화에서 Amy가 좋아하는 과일을 영어로 쓰세요.', 'answer': 'apples'}])
+        self.assertEqual(answer_shown(block), [])
+
+    def test_dialogue_text_shows_english_answer(self):
+        from worksheet_maker.verify import answer_shown
+        q = {'type': 'fill_blank', 'body': 'I like a[[pples]].'}
+        self.assertEqual([n for n, _ in answer_shown(ws([{**q, 'figure': self.TALK}]))], [1])
+        hidden = {**self.TALK, 'hide': [1]}
+        self.assertEqual(answer_shown(ws([{**q, 'figure': hidden}])), [])
+        block = ws([{'type': 'diagram', 'body': '대화', 'diagram': self.TALK}, q])
+        self.assertEqual([n for n, _ in answer_shown(block)], [1])

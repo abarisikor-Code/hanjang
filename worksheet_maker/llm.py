@@ -555,18 +555,29 @@ def _split_diagram_questions(ws: Worksheet) -> Worksheet:
     return ws
 
 
-_FIGURE_REF = re.compile(r"그림|도식|수직선|시계|그래프|모형|도형|각도")  # '위'만으로는 고르지 않는다(단위·위치)
-_ABOVE_FIGURE = re.compile(r"위(?:의)?\s*((?:막대|꺾은선)?그래프|그림그래프|그림|도식|수직선|시계|수 모형|모형|도형|각도기|각)")
+_FIGURE_REF = re.compile(r"그림|도식|수직선|시계|그래프|모형|도형|각도|온도계|실린더|저울|회로|방위|지도|연표|만화|말풍선")  # '위'만으로는 고르지 않는다(단위·위치)
+_ABOVE_FIGURE = re.compile(r"위(?:의)?\s*((?:막대|꺾은선)?그래프|그림그래프|그림|도식|수직선|시계|수 모형|모형|도형|각도기|각"
+                           r"|온도계|눈금실린더|저울|전기 회로|회로|방위표|지도|연표|만화|말풍선)")
+_TALK_REF = re.compile(r"대화")  # 대화 그림(말풍선 대화·만화) 바로 뒤 문항만 '대화'로 그림을 가리킨다
+_ABOVE_TALK = re.compile(r"위(?:의)?\s*(대화)")
+# 과학·사회·국어·영어 그림 고르기 (단일과목·머리말·융합 생성 지시에 같은 문장으로 넣는다)
+_SUBJECT_FIGURE_RULE = ("과학 측정·실험이면 thermometer(온도계)·cylinder(눈금실린더)·balance(저울)·circuit(전기 회로)·cycle(순환·차례), "
+                        "사회 위치·역사면 compass(방위표)·map_grid(격자 지도)·timeline(연표), 국어·영어 대화·장면이면 dialogue(말풍선 대화)·comic(만화 칸)을 "
+                        "diagram_json·figure_json에 쓴다. 정답이 될 값·말·방위는 show_reading:false·hide로 가린다"
+                        "(빈 말풍선에 알맞은 말 쓰기는 dialogue·comic의 hide). 그림 안의 영어 글이 정답 낱말을 보여 주지 않게 한다.")
 
 
 def _attach_figures(ws: Worksheet) -> Worksheet:
     """한 문항만 보는 도식을 그 문항 안 그림(figure)으로 옮긴다. 도식 바로 뒤 문항이 그림을 가리키고,
     그다음 문항은 그림을 가리키지 않을 때만 옮긴다(여러 문항이 함께 보는 자료는 도식 블록으로 둔다).
     도식의 설명 글(body)은 문항 안 그림에 보이지 않는다 — 그림과 문항 글이 바로 붙어 있기 때문이다."""
+    from . import verify
     from .schema import QUESTION_TYPES
 
-    def points(b) -> bool:
-        return b is not None and b.type in QUESTION_TYPES and bool(_FIGURE_REF.search(f"{b.title} {b.body}"))
+    def points(b, talk=False) -> bool:
+        text = f"{b.title} {b.body}" if b is not None else ""
+        return (b is not None and b.type in QUESTION_TYPES
+                and bool(_FIGURE_REF.search(text) or (talk and _TALK_REF.search(text))))
 
     def caption_kept(diagram, question) -> bool:
         """도식 설명의 수가 모두 문항 글에도 있어야 옮긴다 — 설명을 버려도 풀 정보가 사라지지 않게."""
@@ -579,7 +590,8 @@ def _attach_figures(ws: Worksheet) -> Worksheet:
         prev = blocks[i - 1] if i > 0 else None
         nxt = blocks[i + 1] if i + 1 < len(blocks) else None
         after = blocks[i + 2] if i + 2 < len(blocks) else None
-        if (b.type == "diagram" and b.diagram and points(nxt) and not nxt.figure and not points(after)
+        talk = b.type == "diagram" and b.diagram.get("kind") in verify._TEXT_KINDS
+        if (b.type == "diagram" and b.diagram and points(nxt, talk) and not nxt.figure and not points(after, talk)
                 and not (prev is not None and prev.type == "diagram") and caption_kept(b, nxt)):
             nxt.figure = b.diagram
         else:
@@ -588,6 +600,8 @@ def _attach_figures(ws: Worksheet) -> Worksheet:
     for b in out:  # 문항 안 그림은 글 옆이나 아래에 있으므로 '위 그림'이 아니라 '다음 그림'이다
         if b.figure:
             b.title, b.body = _ABOVE_FIGURE.sub(r"다음 \1", b.title), _ABOVE_FIGURE.sub(r"다음 \1", b.body)
+            if b.figure.get("kind") in verify._TEXT_KINDS:
+                b.title, b.body = _ABOVE_TALK.sub(r"다음 \1", b.title), _ABOVE_TALK.sub(r"다음 \1", b.body)
     ws.blocks = out
     return ws
 
@@ -1033,6 +1047,7 @@ HTML, CSS, 디자인은 만들지 않는다. 모양은 프로그램이 정한다
 - 수·도형·측정·자료를 다루는 내용이면 이해를 돕는 diagram(도식)을 1~3개 넣는다 (묶음·배열·수직선·분수·시계·그래프·그림그래프·도형·각도·수 모형). 도식은 프로그램이 diagram_json대로 정확히 그린다.
   묶음 그림의 item은 문제 상황에 맞는 이모지(예: 도토리 🌰, 축구공 ⚽)로 한다. 과목과 상관없이 장면이나 등장인물을 떠올리게 하면 좋은 곳 1~2군데에는 scene(그림 카드: 이모지 그림 + 짧은 이름)을 넣어 학습지를 친근하게 만든다.
   도식의 숫자는 문항·정답과 반드시 맞아야 한다. 도식이 정답을 그대로 보여 주면 안 되는 문항이라면 정답 부분을 hidden(수직선)·show_value:false(각도)·show_hands:false(시계)로 가린다. 도식의 body는 '축구공 상자 4개'처럼 그림 설명만 짧게 쓰고(질문 금지), answer·solution은 비운다. 한 문항만 보고 푸는 그림은 diagram 블록 대신 그 문항의 figure_json에 같은 형식으로 넣는다(프로그램이 그림을 문항 옆에 붙여 그린다). 여러 문항이 함께 보는 자료만 diagram 블록으로 두고 그 뒤에 short_answer 등 문항을 쓴다. figure_json이 있는 문항은 '위 그림' 대신 '다음 그림을 보고'처럼 쓴다.
+  {_SUBJECT_FIGURE_RULE}
 - image 컴포넌트는 쓰지 않는다.
 - 문항이 '위 대화·글·표·그림·수직선'을 가리키면 그 자료(reading·text·table·diagram)를 반드시 문항 앞에 넣는다. 정답이 문제 글에 드러나지 않게 한다(영어 첫 글자·철자·낱말을 묻는 문제에 그 영어 단어를 쓰지 않는다 — '강아지'처럼 한국어 뜻이나 그림으로 묻고, 그 앞 그림 카드 labels도 한국어로 쓴다).
 
@@ -1118,6 +1133,7 @@ HTML, CSS, 디자인은 만들지 않는다. 모양은 프로그램이 정한다
 - 수·도형·측정·자료를 다루는 내용이면 이해를 돕는 diagram(도식)을 1~3개 넣는다 (묶음·배열·수직선·분수·시계·그래프·그림그래프·도형·각도·수 모형). 도식은 프로그램이 diagram_json대로 정확히 그린다.
   묶음 그림의 item은 문제 상황에 맞는 이모지(예: 도토리 🌰, 축구공 ⚽)로 한다. 과목과 상관없이 장면이나 등장인물을 떠올리게 하면 좋은 곳 1~2군데에는 scene(그림 카드: 이모지 그림 + 짧은 이름)을 넣어 학습지를 친근하게 만든다.
   도식의 숫자는 문항·정답과 반드시 맞아야 한다. 도식이 정답을 그대로 보여 주면 안 되는 문항이라면 정답 부분을 hidden(수직선)·show_value:false(각도)·show_hands:false(시계)로 가린다. 도식의 body는 '축구공 상자 4개'처럼 그림 설명만 짧게 쓰고(질문 금지), answer·solution은 비운다. 한 문항만 보고 푸는 그림은 diagram 블록 대신 그 문항의 figure_json에 같은 형식으로 넣는다(프로그램이 그림을 문항 옆에 붙여 그린다). 여러 문항이 함께 보는 자료만 diagram 블록으로 두고 그 뒤에 short_answer 등 문항을 쓴다. figure_json이 있는 문항은 '위 그림' 대신 '다음 그림을 보고'처럼 쓴다.
+  {_SUBJECT_FIGURE_RULE}
 
 ## 정확성 규칙
 - 확실하지 않은 사실, 연도, 수치, 인물 정보는 쓰지 않는다. 계산 문항은 정답을 한 번 더 확인한다.
@@ -1288,6 +1304,7 @@ HTML, CSS, 디자인은 만들지 않는다. 모양은 프로그램이 정한다
 - 수·도형·측정·자료를 다루는 내용이면 이해를 돕는 diagram(도식)을 1~3개 넣는다 (묶음·배열·수직선·분수·시계·그래프·그림그래프·도형·각도·수 모형). 도식은 프로그램이 diagram_json대로 정확히 그린다.
   묶음 그림의 item은 문제 상황에 맞는 이모지(예: 도토리 🌰, 축구공 ⚽)로 한다. 과목과 상관없이 장면이나 등장인물을 떠올리게 하면 좋은 곳 1~2군데에는 scene(그림 카드: 이모지 그림 + 짧은 이름)을 넣어 학습지를 친근하게 만든다.
   도식의 숫자는 문항·정답과 반드시 맞아야 한다. 도식이 정답을 그대로 보여 주면 안 되는 문항이라면 정답 부분을 hidden(수직선)·show_value:false(각도)·show_hands:false(시계)로 가린다. 도식의 body는 '축구공 상자 4개'처럼 그림 설명만 짧게 쓰고(질문 금지), answer·solution은 비운다. 한 문항만 보고 푸는 그림은 diagram 블록 대신 그 문항의 figure_json에 같은 형식으로 넣는다(프로그램이 그림을 문항 옆에 붙여 그린다). 여러 문항이 함께 보는 자료만 diagram 블록으로 두고 그 뒤에 short_answer 등 문항을 쓴다. figure_json이 있는 문항은 '위 그림' 대신 '다음 그림을 보고'처럼 쓴다.
+  {_SUBJECT_FIGURE_RULE}
 - image 컴포넌트는 쓰지 않는다.
 - 문항이 '위 대화·글·표·그림·수직선'을 가리키면 그 자료(reading·text·table·diagram)를 반드시 문항 앞에 넣는다. 정답이 문제 글에 드러나지 않게 한다(영어 첫 글자·철자·낱말을 묻는 문제에 그 영어 단어를 쓰지 않는다 — '강아지'처럼 한국어 뜻이나 그림으로 묻고, 그 앞 그림 카드 labels도 한국어로 쓴다).
 - 지시문은 '~해 보세요' 말투로 쓴다.
@@ -1748,7 +1765,7 @@ def review_worksheet(*, api_key: str, ws: Worksheet, grade: int, subject: str, l
     def redo(job):
         n, note = job
         b = ws.blocks[where[n]]
-        about_figure = bool(re.search(r"그림|도식|수 모형|수직선|시계|막대|그래프", note))
+        about_figure = bool(re.search(r"그림|도식|수 모형|수직선|시계|막대|그래프|온도계|실린더|저울|회로|방위|지도|연표|말풍선|만화", note))
         own_figure = n < EXPLAIN_BASE and bool(b.figure)
         fig = figure_of(n) if about_figure and not own_figure else None  # 문항 안 그림이 있으면 앞의 공동 도식은 건드리지 않는다
         out = []

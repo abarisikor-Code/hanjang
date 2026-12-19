@@ -193,10 +193,11 @@ _UNBLANK = re.compile(r"\[\[(.*?)\]\]")
 _OX_MARK = re.compile(r"\s*(?:[(（]\s*(?:\[\[)?\s*[OXox○×]\s*(?:\]\])?\s*[)）]|\[\[\s*[OXox○×]\s*\]\]|(?<=[.!?다요])\s+[OX○×])\s*$")  # 진술문 끝에 붙은 정답 '(O)', '[[X]]'
 # 문항이 가리키는 자료 → 그 자료가 될 수 있는 구성요소
 _SOURCES = [
-    (re.compile(r"(?:위|아래|다음)(?:의)?\s*(?:대화(?!\s*(?:태도|예절|방법|할\s*때))|글(?!자|씨)|이야기|시(?!계|각|간)|지문|편지|기사|일기)"),  # '위 시계'는 시(詩)가 아니다
+    (re.compile(r"(?<![가-힣])(?:위|아래|다음)(?:의)?\s*(?:대화(?!\s*(?:태도|예절|방법|할\s*때))|글(?!자|씨)|이야기|시(?!계|각|간|소)|지문|편지|기사|일기)"),  # '위 시계'는 시(詩)가 아니다
      {"reading", "text", "quote"}),
-    (re.compile(r"(?:위|아래|다음)(?:의)?\s*표"), {"table"}),
-    (re.compile(r"(?:위|아래|다음)(?:의)?\s*(?:그림|수직선|시계|그래프|수 모형|도형|모형|지도)|(?:그림|수직선|그래프)을 보고"),
+    (re.compile(r"(?<![가-힣])(?:위|아래|다음)(?:의)?\s*표"), {"table"}),  # '방위표'의 '위표'는 표가 아니다
+    (re.compile(r"(?<![가-힣])(?:위|아래|다음)(?:의)?\s*(?:그림|수직선|시계|그래프|수 모형|도형|모형|지도|온도계|눈금실린더|저울|전기 회로|회로|방위표|연표|만화|말풍선)"
+                r"|(?:그림|수직선|그래프)을 보고"),
      {"diagram", "image"}),
 ]
 
@@ -285,6 +286,25 @@ def drop_empty_tables(ws: Worksheet) -> None:
     ws.blocks = [b for b in ws.blocks if not (b.type == "table" and len([r for r in b.rows if any(c.strip() for c in r)]) < 2)]
 
 
+_TEXT_KINDS = frozenset({"dialogue", "comic"})  # 말풍선 대화·만화 그림은 '위 대화'의 자료이기도 하다
+_HIDE_KEY = {"cycle": "labels", "timeline": "events", "dialogue": "texts", "comic": "texts"}  # hide 번호가 가리는 목록
+
+
+def _visible_words(spec: dict, spelling: bool = True) -> set[str]:
+    """그림에 적혀 보이는 영어 낱말(이름표·이름·말·사건). 가린 칸의 글은 보이지 않으므로 뺀다.
+    spelling=False(철자를 묻지 않는 문항)면 이름표만 센다 — 대화를 읽고 답을 찾는 문제는 답이 대화에 있는 것이 정상이다."""
+    if not spec:
+        return set()
+    hidden_key, hide = _HIDE_KEY.get(spec.get("kind")), set(spec.get("hide") or [])
+    words = set()
+    for key in (("labels", "names", "texts", "events") if spelling else ("labels",)):
+        for i, item in enumerate(spec.get(key) or []):
+            if key == hidden_key and i + 1 in hide:
+                continue
+            words |= {w.lower() for w in re.findall(r"[A-Za-z]{2,}", str(item))}
+    return words
+
+
 def missing_sources(ws: Worksheet) -> list[tuple[int, str]]:
     """'위 대화에서…'처럼 자료를 가리키는데 그 앞에 그런 자료가 없는 문항. [(문항 번호, 설명)]"""
     found, num, seen = [], 0, set()
@@ -293,12 +313,16 @@ def missing_sources(ws: Worksheet) -> list[tuple[int, str]]:
             num += 1
             text = f"{b.title} {b.body}"
             here = seen | ({"diagram"} if b.figure else set())  # 문항 안 그림도 '위 그림'의 자료다
+            if b.figure.get("kind") in _TEXT_KINDS:
+                here = here | {"text"}
             for pattern, kinds in _SOURCES:
                 m = pattern.search(text)
                 if m and not (here & kinds) and not ("\n" in b.body.strip() and kinds & {"reading", "text", "quote"}):
                     found.append((num, f"'{m.group(0)}'를 가리키는데 학습지에 그 자료가 없어요"))
                     break
         seen.add(b.type)
+        if b.type == "diagram" and b.diagram.get("kind") in _TEXT_KINDS:
+            seen.add("text")
     return found
 
 
@@ -307,16 +331,18 @@ def answer_shown(ws: Worksheet) -> list[tuple[int, str]]:
     (예: 이름표 'cat' 아래 'c[[a]]t')에 보이는 문항. [(문항 번호, 설명)]"""
     from .render import CIRCLED
 
-    found, num, shown = [], 0, set()
+    found, num, shown_spec = [], 0, {}
     for b in ws.blocks:
-        if b.type == "diagram" and b.diagram:  # 그림 카드 이름표에 적힌 영어 낱말 (다음 그림이 나올 때까지 보인다)
-            shown = {w.lower() for lab in b.diagram.get("labels") or [] for w in re.findall(r"[A-Za-z]{2,}", str(lab))}
+        if b.type == "diagram" and b.diagram:  # 그림 카드 이름표·말풍선에 적힌 영어 낱말 (다음 그림이 나올 때까지 보인다)
+            shown_spec = b.diagram
         if b.type not in QUESTION_TYPES:
             continue
         num += 1
         if b.type == "ox":  # '맞으면 O'의 O는 정답이 드러난 것이 아니다
             continue
-        own = {w.lower() for lab in b.figure.get("labels") or [] for w in re.findall(r"[A-Za-z]{2,}", str(lab))}
+        spelling = bool(re.search(r"[A-Za-z]\[\[|\]\][A-Za-z]", b.body) or re.search(r"철자|글자|스펠", f"{b.title} {b.body}"))
+        shown = _visible_words(shown_spec, spelling)
+        own = _visible_words(b.figure, spelling)
         visible = shown | own  # 문항 안 그림 카드의 이름표도 이 문항에서 보인다
         # 정답 영어 낱말 (빈칸이면 빈칸을 채운 낱말: 'c[[a]]t' → cat)이 바로 위 그림 카드에 적혀 있으면 정답이 보인다
         if b.type == "fill_blank":
@@ -380,7 +406,18 @@ def figure_issues(ws: Worksheet) -> list[tuple[int, str]]:
                 found.append((num, f"수 모형 그림이 정답({shown})을 그대로 보여 줘요"))
             elif shown not in numbers:
                 found.append((num, f"수 모형 그림의 수({shown})가 문항의 수와 맞지 않아요"))
+        if fig and fig.get("kind") in ("thermometer", "cylinder") and fig.get("show_reading"):
+            raw = re.sub(r"[^\d/.\-\s]", "", b.answer_text()).strip()
+            answer = number(raw.lstrip("-").strip() or "x")
+            if answer is not None and raw.startswith("-"):
+                answer = -answer
+            if answer is not None and answer == fig.get("value"):
+                found.append((num, f"그림에 정답 숫자({_fmt_num(fig.get('value'))})가 적혀 있어요 — 읽은 값 보이기를 꺼 주세요"))
     return found
+
+
+def _fmt_num(v) -> str:
+    return str(int(v)) if float(v).is_integer() else f"{v:g}"
 
 
 # ----- 수 읽기·쓰기 (예: 4050200 ↔ 사백오만 이백) -----

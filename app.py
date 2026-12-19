@@ -505,6 +505,15 @@ def _diagram_editor(b: dict, bid: str, field: str = "diagram", prefix: str = "dg
     defaults = diagrams.KINDS[kind][2]
     cur = {**defaults, **(spec if spec.get("kind") == kind else {})}
     new = {"kind": kind}
+    shown, got = {}, {}  # 칸에 처음 보인 값과 지금 값 — 아무 칸도 바꾸지 않았으면 원래 그림을 그대로 둔다
+
+    def items(text: str, sep: str | None) -> list[str]:
+        """목록 칸의 글 → 값 목록. 가운데 빈 칸은 자리를 지키려고 남기고(빈 말풍선·그림 없는 단계), 끝의 빈 칸만 뺀다."""
+        out = [t.strip() for t in text.replace("\r", "").split("\n" if sep is None else sep)]
+        while out and not out[-1] and sep is not None:  # 여러 줄 칸의 끝 빈 줄은 빈 말풍선일 수 있어 남긴다(정리는 normalize가)
+            out.pop()
+        return out
+
     cols = st.columns(2)
     for n, (name, default) in enumerate(defaults.items()):
         label = diagrams.PARAM_LABELS.get(name, name)
@@ -514,26 +523,42 @@ def _diagram_editor(b: dict, bid: str, field: str = "diagram", prefix: str = "dg
             opts = list(diagrams.CHOICES[name])
             if name == "item" and cur[name] not in opts:
                 opts.append(cur[name])  # 이모지 그림
-            new[name] = col.selectbox(label, opts, index=opts.index(cur[name]) if cur[name] in opts else 0,
-                                      format_func=lambda v, n=name: diagrams.CHOICES[n].get(v, v),
-                                      key=key, on_change=_focus, args=(bid,))
+            shown[name] = cur[name] if cur[name] in opts else opts[0]
+            new[name] = got[name] = col.selectbox(label, opts, index=opts.index(shown[name]),
+                                                  format_func=lambda v, n=name: diagrams.CHOICES[n].get(v, v),
+                                                  key=key, on_change=_focus, args=(bid,))
         elif isinstance(default, bool):
-            new[name] = col.checkbox(label, value=bool(cur[name]), key=key, on_change=_focus, args=(bid,))
+            shown[name] = bool(cur[name])
+            new[name] = got[name] = col.checkbox(label, value=shown[name], key=key, on_change=_focus, args=(bid,))
+        elif isinstance(default, int) and name in diagrams.DECIMAL:  # 36.5 °C처럼 소수 눈금 값
+            shown[name] = float(cur[name])
+            new[name] = got[name] = col.number_input(label, value=shown[name], step=0.5, format="%g", key=key,
+                                                     on_change=_focus, args=(bid,))
         elif isinstance(default, int):
-            new[name] = col.number_input(label, value=int(cur[name]), step=1, key=key, on_change=_focus, args=(bid,))
+            shown[name] = int(cur[name])
+            new[name] = got[name] = col.number_input(label, value=shown[name], step=1, key=key, on_change=_focus, args=(bid,))
+        elif isinstance(default, list) and name in diagrams.MULTILINE:  # 말·사건·때: 쉼표가 들어갈 수 있어 한 줄에 하나
+            shown[name] = "\n".join(str(x) for x in cur[name])
+            got[name] = col.text_area(label, value=shown[name], key=key, on_change=_focus, args=(bid,))
+            new[name] = items(got[name], None)
         elif isinstance(default, list):
-            text = col.text_input(label, value=", ".join(str(x).removesuffix(".0") for x in cur[name]), key=key,
-                                  on_change=_focus, args=(bid,))
-            new[name] = [t.strip() for t in text.split(",") if t.strip()]
+            names = diagrams.CHOICES.get(name, {})  # 회로 부품처럼 정해진 값은 한국어 이름으로 보여 준다
+            shown[name] = ", ".join(str(names.get(x, x)).removesuffix(".0") for x in cur[name])
+            got[name] = col.text_input(label, value=shown[name], key=key, on_change=_focus, args=(bid,))
+            new[name] = items(got[name], ",")
         else:
-            new[name] = col.text_input(label, value=str(cur[name]), key=key, on_change=_focus, args=(bid,))
+            shown[name] = str(cur[name])
+            new[name] = got[name] = col.text_input(label, value=shown[name], key=key, on_change=_focus, args=(bid,))
     if kind == "groups":
         st.caption("모양에 🌰 ⚽ 🍎 같은 그림(이모지)을 쓰려면 아래 칸에 붙여 넣으세요.")
-        emo = st.text_input("그림으로 바꾸기 (이모지 하나)", value=cur["item"] if len(str(cur["item"])) <= 3 else "",
-                            key=f"{bid}_{prefix}_groups_emoji", on_change=_focus, args=(bid,))
+        shown["_emoji"] = cur["item"] if len(str(cur["item"])) <= 3 else ""
+        emo = got["_emoji"] = st.text_input("그림으로 바꾸기 (이모지 하나)", value=shown["_emoji"],
+                                            key=f"{bid}_{prefix}_groups_emoji", on_change=_focus, args=(bid,))
         if emo.strip():
             new["item"] = emo.strip()
-    b[field] = diagrams.normalize(new)
+    untouched = spec.get("kind") == kind and shown == got and diagrams.normalize(new) != spec
+    if not (untouched and diagrams.normalize(spec)):  # 화면을 다시 그리기만 했는데 그림이 바뀌면 안 된다
+        b[field] = diagrams.normalize(new)
     if not b[field]:
         st.warning("이 값으로는 그릴 수 없어요. 숫자와 항목 수를 확인해 주세요.")
 

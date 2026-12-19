@@ -113,6 +113,16 @@ def apply(draft: dict, patch: dict, mode: str) -> dict:
                 raise ValueError('부분 수정 위치가 겹칩니다.')
         replaced = copy.deepcopy(base)
         for at, remove, values in reversed(ordered):
-            replaced[at:at + remove] = copy.deepcopy(values)
+            values = copy.deepcopy(values)
+            if field == 'questions' and remove == 1 and len(values) == 1:
+                _keep_figure(base[at], values[0])
+            replaced[at:at + remove] = values
         result[field] = replaced
     return result
+
+
+def _keep_figure(old: dict, new: dict) -> None:
+    """활동 문항 하나를 고친 조각이 그림(figure_json)을 빈 글자로 비우면 원래 그림을 남긴다.
+    가벼운 모델은 글만 고치면서 그림 칸을 빠뜨리기 쉽다. 그림을 바꾼 조각은 그대로 쓴다."""
+    if isinstance(old, dict) and str(old.get('figure_json') or '').strip() and not str(new.get('figure_json') or '').strip():
+        new['figure_json'] = old['figure_json']

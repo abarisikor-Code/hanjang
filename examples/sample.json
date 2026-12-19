@@ -111,6 +111,35 @@
       "figure": {"kind": "bar_chart", "title": "계절별 강수량", "labels": ["봄", "여름", "가을", "겨울"], "values": [25, 70, 30, 10], "unit": "mm"}
     },
     {
+      "type": "short_answer",
+      "body": "햇볕이 드는 운동장에 물을 담은 그릇을 두고 온도를 재었다. 다음 온도계가 가리키는 온도를 써 보자.",
+      "answer": "28 °C",
+      "solution": "액체 기둥의 끝이 20과 30 사이의 작은 눈금 4칸째에 있으므로 28 °C이다.",
+      "figure": {"kind": "thermometer", "min": 0, "max": 40, "step": 10, "value": 28, "unit": "°C", "show_reading": false}
+    },
+    {
+      "type": "short_answer",
+      "body": "다음은 물의 순환을 차례대로 나타낸 것이다. □에 알맞은 말을 써 보자.",
+      "answer": "응결",
+      "solution": "바다의 물이 증발해 수증기가 되고, 수증기가 높은 곳에서 식어 구름이 되는 과정이 응결이다.",
+      "figure": {"kind": "cycle", "labels": ["증발", "응결", "강수", "유출"], "emojis": ["☀️", "☁️", "🌧️", "🌊"], "loop": true, "hide": [2]}
+    },
+    {
+      "type": "short_answer",
+      "body": "하루 동안 모은 빗물을 눈금실린더에 부었다. 빗물의 부피는 몇 mL인지 눈높이를 맞추어 읽어 보자.",
+      "answer": "35 mL",
+      "solution": "액체 윗면의 가운데 오목한 부분이 35 눈금에 있으므로 35 mL이다.",
+      "figure": {"kind": "cylinder", "max": 50, "step": 10, "value": 35, "unit": "mL", "show_reading": false}
+    },
+    {
+      "type": "essay",
+      "body": "다음 대화에서 빈 말풍선에 들어갈 지아의 말을 물의 순환과 관련지어 써 보자.",
+      "answer": "아니, 바닷물이 증발해서 구름이 되고 다시 비로 내리니까 물이 계속 순환해.",
+      "solution": "물은 증발·응결·강수·유출을 거치며 순환하므로 비가 와도 바다의 물이 줄어들지 않는다.",
+      "lines": 3,
+      "figure": {"kind": "dialogue", "emojis": ["🧒", "👧"], "names": ["민수", "지아"], "texts": ["비가 계속 오면 바닷물이 다 없어지지 않을까?", ""], "hide": [2]}
+    },
+    {
       "type": "essay",
       "body": "우리가 쓸 수 있는 물이 전체의 1%도 되지 않는데도 강과 호수가 마르지 않는 까닭을 물의 순환과 관련지어 설명하시오.",
       "lines": 5
