@@ -30,10 +30,12 @@ class QualityReport:
 
 
 def has_figure(ws: Worksheet, index: int) -> bool:
-    """index번째 블록이 문항이고, 그 문항에 그림이 붙었는지 (지금은 바로 앞 블록이 도식인 경우)."""
+    """index번째 블록이 문항이고, 그 문항에 그림이 붙었는지 (문항 안 그림, 또는 바로 앞 블록이 도식)."""
     blocks = ws.blocks
     if not 0 <= index < len(blocks) or blocks[index].type not in QUESTION_TYPES:
         return False
+    if blocks[index].figure:
+        return True
     prev = blocks[index - 1] if index > 0 else None
     return prev is not None and prev.type == "diagram" and bool(prev.diagram)
 

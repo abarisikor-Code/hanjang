@@ -1,0 +1,326 @@
+"""문항 안 그림(figure): 한 문항만 보는 그림을 그 문항 안에 그린다."""
+
+import json
+import unittest
+
+from worksheet_maker import diagrams, saved
+from worksheet_maker.render import render
+from worksheet_maker.schema import Block, Worksheet
+from worksheet_maker.theme import Theme
+
+
+def ws(blocks):
+    return Worksheet.model_validate({"title": "그림 문항", "blocks": blocks})
+
+
+CLOCK = {"kind": "clock", "hour": 3, "minute": 30}
+BARS = {"kind": "bar_chart", "labels": ["사과", "배"], "values": [3, 5], "unit": "명"}
+
+
+class FigureFieldTest(unittest.TestCase):
+    def test_figure_json_from_ai(self):
+        b = Block(type="short_answer", body="몇 시 몇 분인가요?", figure_json=json.dumps(CLOCK))
+        self.assertEqual(b.figure["kind"], "clock")
+        self.assertEqual((b.figure["hour"], b.figure["minute"]), (3, 30))
+
+    def test_bad_figure_is_dropped_without_error(self):
+        self.assertEqual(Block(type="short_answer", figure_json="엉망").figure, {})
+        self.assertEqual(Block(type="short_answer", figure={"kind": "unknown"}).figure, {})
+
+    def test_out_of_range_figure_is_clamped(self):
+        b = Block(type="short_answer", figure={"kind": "array", "rows": 999, "cols": 2})
+        self.assertLessEqual(b.figure["rows"], 15)
+
+    def test_ai_schema_has_figure_json(self):
+        from worksheet_maker.schema import response_schema
+        item = response_schema()["properties"]["blocks"]["items"]
+        self.assertIn("figure_json", item["properties"])
+        self.assertIn("figure_json", item["required"])  # 선택 칸이면 가벼운 모델이 빼먹는다
+
+    def test_old_saved_file_without_figure_opens(self):
+        data = {"app": "hanjang", "version": 4, "level": "elementary", "footer": "", "show_answers": False,
+                "theme": Theme().model_dump(),
+                "worksheet": {"title": "예전", "blocks": [{"type": "short_answer", "body": "1 + 1 = ?", "answer": "2"}]}}
+        s = saved.unpack("old.json", json.dumps(data, ensure_ascii=False).encode())
+        self.assertEqual(s.worksheet.blocks[0].figure, {})
+        self.assertEqual(s.worksheet.blocks[0].body, "1 + 1 = ?")
+
+    def test_pack_is_version_5_and_keeps_figure(self):
+        w = ws([{"type": "short_answer", "body": "몇 시인가요?", "figure": CLOCK}])
+        packed = json.loads(str(saved.pack(w, Theme(), "elementary", "")).replace("\\u003c", "<").replace("\\u003e", ">").replace("\\u0026", "&"))
+        self.assertEqual(packed["version"], 5)
+        again = saved.unpack("x.json", json.dumps(packed, ensure_ascii=False).encode())
+        self.assertEqual(again.worksheet.blocks[0].figure["kind"], "clock")
+
+
+class FigureRenderTest(unittest.TestCase):
+    def _q_html(self, figure):
+        html = render(ws([{"type": "short_answer", "body": "그림을 보고 답하세요.", "answer": "1", "figure": figure}]))
+        start = html.index('<section class="blk q short"')
+        return html[start:html.index("</section>", start)]
+
+    def test_narrow_figure_sits_beside_question(self):
+        q = self._q_html(CLOCK)
+        self.assertIn('class="q-fig side"', q)
+        self.assertIn("<svg", q)
+        self.assertNotIn("[그림", q)
+
+    def test_side_figure_comes_before_text_so_text_wraps_beside_it(self):
+        q = self._q_html(CLOCK)
+        self.assertLess(q.index('class="q-fig side"'), q.index("그림을 보고 답하세요."))
+
+    def test_below_figure_comes_after_text(self):
+        q = self._q_html(BARS)
+        self.assertGreater(q.index('class="q-fig below"'), q.index("그림을 보고 답하세요."))
+
+    def test_wide_figure_sits_below_question(self):
+        self.assertIn('class="q-fig below"', self._q_html(BARS))
+
+    def test_question_without_figure_is_unchanged(self):
+        self.assertNotIn("q-fig", self._q_html({}))
+
+    def test_question_figures_do_not_take_figure_numbers(self):
+        html = render(ws([
+            {"type": "short_answer", "body": "가", "answer": "1", "figure": CLOCK},
+            {"type": "diagram", "body": "막대그래프", "diagram": BARS},
+        ]))
+        self.assertIn("[그림 1]", html)  # 문항 안 그림은 번호를 차지하지 않는다
+
+    def test_every_question_type_can_show_figure(self):
+        from worksheet_maker.schema import QUESTION_TYPES
+        extra = {"multiple_choice": {"items": ["1", "2"]}, "ox": {"items": ["가는 나다."]}, "drill": {"items": ["1 + 1 = [[2]]"]},
+                 "cornell": {"items": ["낱말: 뜻"]}, "fill_blank": {"body": "3 + 4 = [[7]]"}}
+        for t in sorted(QUESTION_TYPES):
+            with self.subTest(t):
+                block = {"type": t, "body": "그림을 보세요.", "figure": CLOCK, **extra.get(t, {})}
+                self.assertIn('class="q-fig side"', render(ws([block])))
+
+    def test_side_kinds_are_known(self):
+        self.assertTrue(diagrams.SIDE_KINDS <= set(diagrams.KINDS))
+        self.assertIn("clock", diagrams.SIDE_KINDS)
+        self.assertNotIn("bar_chart", diagrams.SIDE_KINDS)
+
+
+def blocks_of(w):
+    return [(b.type, bool(b.figure)) for b in w.blocks]
+
+
+class AttachFiguresTest(unittest.TestCase):
+    def setUp(self):
+        from worksheet_maker.llm import _attach_figures
+        self.attach = _attach_figures
+
+    def test_diagram_before_one_question_moves_inside(self):
+        w = self.attach(ws([
+            {"type": "diagram", "body": "시계", "diagram": CLOCK},
+            {"type": "short_answer", "body": "위 시계는 몇 시 몇 분인가요?", "answer": "3시 30분"},
+        ]))
+        self.assertEqual(blocks_of(w), [("short_answer", True)])
+        self.assertEqual(w.blocks[0].figure["kind"], "clock")
+
+    def test_shared_diagram_stays(self):
+        w = self.attach(ws([
+            {"type": "diagram", "diagram": BARS},
+            {"type": "short_answer", "body": "위 그래프에서 사과는 몇 명인가요?", "answer": "3명"},
+            {"type": "short_answer", "body": "그래프에서 가장 많은 것은?", "answer": "배"},
+        ]))
+        self.assertEqual(blocks_of(w), [("diagram", False), ("short_answer", False), ("short_answer", False)])
+
+    def test_diagram_before_section_stays(self):
+        w = self.attach(ws([{"type": "diagram", "diagram": CLOCK}, {"type": "section", "title": "활동"}]))
+        self.assertEqual(blocks_of(w), [("diagram", False), ("section", False)])
+
+    def test_question_not_pointing_at_figure_stays(self):
+        w = self.attach(ws([{"type": "diagram", "diagram": CLOCK},
+                            {"type": "short_answer", "body": "3 + 4는 얼마인가요?", "answer": "7"}]))
+        self.assertEqual(blocks_of(w), [("diagram", False), ("short_answer", False)])
+
+    def test_question_with_own_figure_keeps_it(self):
+        w = self.attach(ws([{"type": "diagram", "diagram": BARS},
+                            {"type": "short_answer", "body": "위 시계를 보세요.", "answer": "3시", "figure": CLOCK}]))
+        self.assertEqual(blocks_of(w), [("diagram", False), ("short_answer", True)])
+        self.assertEqual(w.blocks[1].figure["kind"], "clock")
+
+    def test_postprocess_attaches(self):
+        from worksheet_maker.llm import _postprocess
+        w = _postprocess(ws([{"type": "diagram", "diagram": CLOCK},
+                             {"type": "short_answer", "body": "위 시계는 몇 시 몇 분인가요?", "answer": "3시 30분"}]), grade=2)
+        self.assertEqual(blocks_of(w), [("short_answer", True)])
+
+
+class FigureChecksTest(unittest.TestCase):
+    def test_pointing_at_own_figure_is_not_missing_source(self):
+        from worksheet_maker.verify import missing_sources
+        w = ws([{"type": "short_answer", "body": "위 그림을 보고 모두 몇 개인지 쓰세요.", "answer": "12",
+                 "figure": {"kind": "array", "rows": 3, "cols": 4}}])
+        self.assertEqual(missing_sources(w), [])
+
+    def test_own_scene_label_showing_answer_is_caught(self):
+        from worksheet_maker.verify import answer_shown
+        w = ws([{"type": "fill_blank", "body": "그림을 보고 빈칸에 알맞은 글자를 쓰세요. c[[a]]t",
+                 "figure": {"kind": "scene", "emojis": ["🐱"], "labels": ["cat"]}}])
+        self.assertEqual([n for n, _ in answer_shown(w)], [1])
+
+    def test_own_base_ten_showing_answer_is_caught(self):
+        from worksheet_maker.verify import figure_issues
+        w = ws([{"type": "short_answer", "body": "32 + 15는 얼마인가요?", "answer": "47",
+                 "figure": {"kind": "base_ten", "hundreds": 0, "tens": 4, "ones": 7}}])
+        self.assertTrue(any("정답" in msg for _, msg in figure_issues(w)))
+
+    def test_review_text_shows_figure_under_question(self):
+        from worksheet_maker.llm import _review_text
+        text, _ = _review_text(ws([{"type": "short_answer", "body": "몇 시인가요?", "answer": "3시 30분", "figure": CLOCK}]))
+        lines = text.splitlines()
+        q = next(i for i, ln in enumerate(lines) if "몇 시인가요?" in ln)
+        fig_line = next(ln for ln in lines[q:] if ln.strip().startswith("그림:"))
+        self.assertIn('"kind": "clock"', fig_line)
+
+    def test_quality_counts_figure_inside_question(self):
+        from worksheet_maker.quality import measure
+        r = measure(ws([{"type": "short_answer", "body": "가", "answer": "1", "figure": CLOCK},
+                        {"type": "short_answer", "body": "나", "answer": "2"}]))
+        self.assertEqual(r.with_figure, 1)
+
+
+class ReviseBlockFigureTest(unittest.TestCase):
+    def test_revise_shows_figure_and_keeps_it_when_ai_omits(self):
+        from unittest import mock
+        from worksheet_maker import llm
+        seen = {}
+
+        def fake(client, model, prompt, files, schema):
+            seen["prompt"] = prompt
+            return json.dumps({"type": "short_answer", "title": "", "body": "몇 시 몇 분인가요?", "items": [], "rows": [],
+                               "answer": "3시 30분", "solution": "짧은바늘 3과 4 사이", "diagram_json": "", "figure_json": ""}), "m"
+        with mock.patch.object(llm, "_generate_with_retry", fake):
+            new = llm.revise_block(api_key="test-key", block={"type": "short_answer", "body": "몇 시?", "figure": CLOCK},
+                                   instruction="더 쉽게", context={})
+        self.assertIn("figure_json", seen["prompt"])
+        self.assertEqual(new.figure["kind"], "clock")
+
+
+class ReviewFixesTest(unittest.TestCase):
+    def test_partial_repair_prompt_shows_figure_as_json_string(self):
+        from worksheet_maker import partial_repair
+        draft = ws([{"type": "short_answer", "body": "다음 시계는 몇 시인가요?", "answer": "3시 30분", "figure": CLOCK},
+                    {"type": "diagram", "diagram": BARS}]).model_dump()
+        before = json.dumps(draft, ensure_ascii=False, sort_keys=True)
+        text = partial_repair.prompt("원래 지시", draft, [], "worksheet")
+        self.assertIn('"figure_json": "{', text)
+        self.assertIn('"diagram_json": "{', text)
+        self.assertNotIn('"figure": {', text)
+        self.assertEqual(json.dumps(draft, ensure_ascii=False, sort_keys=True), before)  # 원본 초안은 그대로
+
+    def test_review_rewrites_question_own_figure_not_shared_diagram(self):
+        from unittest import mock
+        from worksheet_maker import llm
+        w = ws([
+            {"type": "diagram", "diagram": BARS},
+            {"type": "short_answer", "body": "다음 시계는 몇 시 몇 분인가요?", "answer": "3시 30분", "figure": CLOCK},
+            {"type": "short_answer", "body": "위 그래프에서 배는 몇 명인가요?", "answer": "5명"},
+        ])
+        calls = []
+
+        def fake_revise(*, api_key, block, instruction, context, model="m"):
+            calls.append((block["type"], instruction))
+            return Block.model_validate({k: v for k, v in block.items() if not k.startswith("_")})
+
+        issues = {"issues": [{"num": 1, "problem": "unclear", "note": "그림이 정답을 그대로 보여 줘요", "answer": "", "solution": ""}]}
+        with mock.patch.object(llm, "_generate_with_retry", return_value=(json.dumps(issues), "m")), \
+             mock.patch.object(llm, "revise_block", fake_revise):
+            llm.review_worksheet(api_key="test-key", ws=w, grade=2, subject="수학", limits="")
+        self.assertTrue(calls)
+        self.assertNotIn("diagram", [t for t, _ in calls])  # 함께 보는 그래프는 건드리지 않는다
+        self.assertTrue(any("figure_json" in ins for _, ins in calls))
+
+    def test_figure_question_does_not_say_above(self):
+        from worksheet_maker.llm import _attach_figures
+        moved = _attach_figures(ws([
+            {"type": "diagram", "diagram": BARS},
+            {"type": "short_answer", "body": "위의 그래프에서 가장 많은 과일은?", "answer": "배"},
+        ]))
+        self.assertEqual(moved.blocks[0].body, "다음 그래프에서 가장 많은 과일은?")
+        own = _attach_figures(ws([{"type": "short_answer", "body": "위 시계는 몇 시인가요?", "answer": "3시", "figure": CLOCK}]))
+        self.assertEqual(own.blocks[0].body, "다음 시계는 몇 시인가요?")
+        shared = _attach_figures(ws([
+            {"type": "diagram", "diagram": BARS},
+            {"type": "short_answer", "body": "위 그래프에서 사과는 몇 명인가요?", "answer": "3명"},
+            {"type": "short_answer", "body": "위 그래프에서 배는 몇 명인가요?", "answer": "5명"},
+        ]))
+        self.assertEqual(shared.blocks[1].body, "위 그래프에서 사과는 몇 명인가요?")  # 따로 둔 자료 그림은 정말 위에 있다
+
+    def test_side_figure_keeps_question_first_line_style(self):
+        from pathlib import Path
+        css = (Path(__file__).resolve().parent.parent / "worksheet_maker" / "templates" / "worksheet.css").read_text(encoding="utf-8")
+        self.assertNotIn(".q-text p:first-child", css)  # 그림 div가 첫 자식이면 첫 줄 굵기·한글 양식 '문제 굵게'가 빠진다
+        self.assertIn(".q-text p:first-of-type", css)
+
+
+class DeferredMinorsTest(unittest.TestCase):
+    def setUp(self):
+        from worksheet_maker.llm import _attach_figures
+        self.attach = _attach_figures
+
+    def test_unrelated_words_do_not_attach(self):
+        for body in ("단위를 붙여 답을 쓰세요.", "학교의 위치를 쓰세요."):
+            with self.subTest(body):
+                w = self.attach(ws([{"type": "diagram", "diagram": CLOCK}, {"type": "short_answer", "body": body, "answer": "1"}]))
+                self.assertEqual(blocks_of(w), [("diagram", False), ("short_answer", False)])
+
+    def test_second_question_naming_figure_without_above_keeps_it_shared(self):
+        w = self.attach(ws([
+            {"type": "diagram", "diagram": BARS},
+            {"type": "short_answer", "body": "위 그래프에서 사과는 몇 명인가요?", "answer": "3명"},
+            {"type": "short_answer", "body": "그래프에서 두 과일의 차는 몇 명인가요?", "answer": "2명"},
+        ]))
+        self.assertEqual(blocks_of(w)[0], ("diagram", False))
+
+    def test_two_diagrams_in_a_row_stay_separate(self):
+        w = self.attach(ws([
+            {"type": "diagram", "diagram": CLOCK},
+            {"type": "diagram", "diagram": {"kind": "clock", "hour": 5, "minute": 0}},
+            {"type": "short_answer", "body": "위 두 시계의 시각 차이는 몇 시간인가요?", "answer": "1시간 30분"},
+        ]))
+        self.assertEqual(blocks_of(w), [("diagram", False), ("diagram", False), ("short_answer", False)])
+
+    def test_caption_with_numbers_missing_from_question_stays(self):
+        w = self.attach(ws([
+            {"type": "diagram", "body": "한 상자에 6개씩 들어 있어요", "diagram": {"kind": "groups", "groups": 4, "per_group": 6}},
+            {"type": "short_answer", "body": "위 그림에서 사과는 모두 몇 개인가요?", "answer": "24"},
+        ]))
+        self.assertEqual(blocks_of(w), [("diagram", False), ("short_answer", False)])
+
+    def test_caption_numbers_already_in_question_can_move(self):
+        w = self.attach(ws([
+            {"type": "diagram", "body": "4묶음", "diagram": {"kind": "groups", "groups": 4, "per_group": 6}},
+            {"type": "short_answer", "body": "위 그림은 6개씩 4묶음입니다. 모두 몇 개인가요?", "answer": "24"},
+        ]))
+        self.assertEqual(blocks_of(w), [("short_answer", True)])
+
+    def _revise(self, instruction, figure_json=""):
+        from unittest import mock
+        from worksheet_maker import llm
+
+        def fake(client, model, prompt, files, schema):
+            return json.dumps({"type": "short_answer", "title": "", "body": "몇 시인가요?", "items": [], "rows": [],
+                               "answer": "3시 30분", "solution": "", "diagram_json": "", "figure_json": figure_json}), "m"
+        with mock.patch.object(llm, "_generate_with_retry", fake):
+            return llm.revise_block(api_key="test-key", block={"type": "short_answer", "body": "몇 시?", "figure": CLOCK},
+                                    instruction=instruction, context={})
+
+    def test_ai_help_can_remove_figure_when_asked(self):
+        self.assertEqual(self._revise("그림을 빼 주세요").figure, {})
+
+    def test_ai_help_keeps_figure_when_not_mentioned(self):
+        self.assertEqual(self._revise("문제를 더 쉽게").figure["kind"], "clock")
+
+    def test_newer_saved_file_is_flagged(self):
+        data = {"app": "hanjang", "version": 99, "theme": Theme().model_dump(),
+                "worksheet": {"title": "새 형식", "blocks": []}}
+        self.assertTrue(saved.unpack("new.json", json.dumps(data).encode()).newer)
+        data["version"] = saved.FORMAT_VERSION
+        self.assertFalse(saved.unpack("cur.json", json.dumps(data).encode()).newer)
+
+
+if __name__ == "__main__":
+    unittest.main()

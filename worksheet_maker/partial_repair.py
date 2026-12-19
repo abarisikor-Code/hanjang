@@ -30,6 +30,18 @@ def schema(mode: str) -> dict:
     return {'type': 'object', 'properties': output, 'required': list(output)}
 
 
+def _as_ai_block(value: dict) -> dict:
+    """저장된 블록의 diagram·figure(dict)를 AI 응답 형식의 diagram_json·figure_json 문자열로 보여 준다.
+    그래야 AI가 고친 조각에 그림을 그대로 옮겨 적어 문항 안 그림이 빠지지 않는다. 원본은 바꾸지 않는다."""
+    shown = dict(value)
+    for key in ('diagram', 'figure'):
+        if key in shown:
+            spec = shown.pop(key)
+            if spec and not shown.get(f'{key}_json'):
+                shown[f'{key}_json'] = json.dumps(spec, ensure_ascii=False)
+    return shown
+
+
 def prompt(original: str, draft: dict, issues: list[dict], mode: str) -> str:
     _, arrays = _layout(mode)
     shown = {k: v for k, v in draft.items() if k not in arrays.values()}
@@ -37,6 +49,8 @@ def prompt(original: str, draft: dict, issues: list[dict], mode: str) -> str:
     for field in arrays.values():
         rows = []
         for index, value in enumerate(draft.get(field, [])):
+            if field == 'blocks':
+                value = _as_ai_block(value)
             row = {'at': index, 'value': value}
             if field == 'questions':
                 row['question_numbers'] = [index + 1]

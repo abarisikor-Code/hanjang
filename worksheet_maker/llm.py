@@ -555,6 +555,43 @@ def _split_diagram_questions(ws: Worksheet) -> Worksheet:
     return ws
 
 
+_FIGURE_REF = re.compile(r"그림|도식|수직선|시계|그래프|모형|도형|각도")  # '위'만으로는 고르지 않는다(단위·위치)
+_ABOVE_FIGURE = re.compile(r"위(?:의)?\s*((?:막대|꺾은선)?그래프|그림그래프|그림|도식|수직선|시계|수 모형|모형|도형|각도기|각)")
+
+
+def _attach_figures(ws: Worksheet) -> Worksheet:
+    """한 문항만 보는 도식을 그 문항 안 그림(figure)으로 옮긴다. 도식 바로 뒤 문항이 그림을 가리키고,
+    그다음 문항은 그림을 가리키지 않을 때만 옮긴다(여러 문항이 함께 보는 자료는 도식 블록으로 둔다).
+    도식의 설명 글(body)은 문항 안 그림에 보이지 않는다 — 그림과 문항 글이 바로 붙어 있기 때문이다."""
+    from .schema import QUESTION_TYPES
+
+    def points(b) -> bool:
+        return b is not None and b.type in QUESTION_TYPES and bool(_FIGURE_REF.search(f"{b.title} {b.body}"))
+
+    def caption_kept(diagram, question) -> bool:
+        """도식 설명의 수가 모두 문항 글에도 있어야 옮긴다 — 설명을 버려도 풀 정보가 사라지지 않게."""
+        numbers = set(re.findall(r"\d+", diagram.body))
+        return numbers <= set(re.findall(r"\d+", f"{question.title} {question.body}")) and not re.search(r"[㉠-㉭]", diagram.body)
+
+    blocks, out, i = ws.blocks, [], 0
+    while i < len(blocks):
+        b = blocks[i]
+        prev = blocks[i - 1] if i > 0 else None
+        nxt = blocks[i + 1] if i + 1 < len(blocks) else None
+        after = blocks[i + 2] if i + 2 < len(blocks) else None
+        if (b.type == "diagram" and b.diagram and points(nxt) and not nxt.figure and not points(after)
+                and not (prev is not None and prev.type == "diagram") and caption_kept(b, nxt)):
+            nxt.figure = b.diagram
+        else:
+            out.append(b)
+        i += 1
+    for b in out:  # 문항 안 그림은 글 옆이나 아래에 있으므로 '위 그림'이 아니라 '다음 그림'이다
+        if b.figure:
+            b.title, b.body = _ABOVE_FIGURE.sub(r"다음 \1", b.title), _ABOVE_FIGURE.sub(r"다음 \1", b.body)
+    ws.blocks = out
+    return ws
+
+
 def _with_kind(ws: Worksheet, kind: str) -> Worksheet:
     """사용자가 고른 학습지 유형을 붙이고, 그 유형에 꼭 있어야 할 칸을 채운다."""
     from .schema import Block
@@ -572,7 +609,7 @@ def _postprocess(ws: Worksheet, grade: int = 0) -> Worksheet:
     계산 문제 정답을 프로그램이 다시 계산해 바로잡고, 고친 내용은 ws에 잠시 붙여 둔다(LAST_FIXES)."""
     from . import verify
 
-    ws = _fix_choice_answers(_split_diagram_questions(ws))
+    ws = _fix_choice_answers(_attach_figures(_split_diagram_questions(ws)))
     verify.strip_numbers(ws)
     verify.drop_empty_tables(ws)
     LAST_FIXES.set(verify.check(ws, reduce=grade >= 5))
@@ -995,7 +1032,7 @@ HTML, CSS, 디자인은 만들지 않는다. 모양은 프로그램이 정한다
 {"- 1~2학년이므로 문장을 아주 짧고 쉽게 쓰고, 한자어를 줄이고, 지시문은 '~해 보세요' 말투로 쓴다." if lower else "- 지시문은 '~하시오' 대신 '~해 보세요' 말투로 쓴다."}
 - 수·도형·측정·자료를 다루는 내용이면 이해를 돕는 diagram(도식)을 1~3개 넣는다 (묶음·배열·수직선·분수·시계·그래프·그림그래프·도형·각도·수 모형). 도식은 프로그램이 diagram_json대로 정확히 그린다.
   묶음 그림의 item은 문제 상황에 맞는 이모지(예: 도토리 🌰, 축구공 ⚽)로 한다. 과목과 상관없이 장면이나 등장인물을 떠올리게 하면 좋은 곳 1~2군데에는 scene(그림 카드: 이모지 그림 + 짧은 이름)을 넣어 학습지를 친근하게 만든다.
-  도식의 숫자는 문항·정답과 반드시 맞아야 한다. 도식이 정답을 그대로 보여 주면 안 되는 문항이라면 정답 부분을 hidden(수직선)·show_value:false(각도)·show_hands:false(시계)로 가린다. 도식의 body는 '축구공 상자 4개'처럼 그림 설명만 짧게 쓰고(질문 금지), answer·solution은 비운다. 도식을 보고 푸는 질문은 도식 바로 뒤에 short_answer 등 별도 문항으로 쓴다.
+  도식의 숫자는 문항·정답과 반드시 맞아야 한다. 도식이 정답을 그대로 보여 주면 안 되는 문항이라면 정답 부분을 hidden(수직선)·show_value:false(각도)·show_hands:false(시계)로 가린다. 도식의 body는 '축구공 상자 4개'처럼 그림 설명만 짧게 쓰고(질문 금지), answer·solution은 비운다. 한 문항만 보고 푸는 그림은 diagram 블록 대신 그 문항의 figure_json에 같은 형식으로 넣는다(프로그램이 그림을 문항 옆에 붙여 그린다). 여러 문항이 함께 보는 자료만 diagram 블록으로 두고 그 뒤에 short_answer 등 문항을 쓴다. figure_json이 있는 문항은 '위 그림' 대신 '다음 그림을 보고'처럼 쓴다.
 - image 컴포넌트는 쓰지 않는다.
 - 문항이 '위 대화·글·표·그림·수직선'을 가리키면 그 자료(reading·text·table·diagram)를 반드시 문항 앞에 넣는다. 정답이 문제 글에 드러나지 않게 한다(영어 첫 글자·철자·낱말을 묻는 문제에 그 영어 단어를 쓰지 않는다 — '강아지'처럼 한국어 뜻이나 그림으로 묻고, 그 앞 그림 카드 labels도 한국어로 쓴다).
 
@@ -1080,7 +1117,7 @@ HTML, CSS, 디자인은 만들지 않는다. 모양은 프로그램이 정한다
 - 문항 번호·선택지 번호는 쓰지 않는다(프로그램이 붙인다). image 컴포넌트는 쓰지 않는다.
 - 수·도형·측정·자료를 다루는 내용이면 이해를 돕는 diagram(도식)을 1~3개 넣는다 (묶음·배열·수직선·분수·시계·그래프·그림그래프·도형·각도·수 모형). 도식은 프로그램이 diagram_json대로 정확히 그린다.
   묶음 그림의 item은 문제 상황에 맞는 이모지(예: 도토리 🌰, 축구공 ⚽)로 한다. 과목과 상관없이 장면이나 등장인물을 떠올리게 하면 좋은 곳 1~2군데에는 scene(그림 카드: 이모지 그림 + 짧은 이름)을 넣어 학습지를 친근하게 만든다.
-  도식의 숫자는 문항·정답과 반드시 맞아야 한다. 도식이 정답을 그대로 보여 주면 안 되는 문항이라면 정답 부분을 hidden(수직선)·show_value:false(각도)·show_hands:false(시계)로 가린다. 도식의 body는 '축구공 상자 4개'처럼 그림 설명만 짧게 쓰고(질문 금지), answer·solution은 비운다. 도식을 보고 푸는 질문은 도식 바로 뒤에 short_answer 등 별도 문항으로 쓴다.
+  도식의 숫자는 문항·정답과 반드시 맞아야 한다. 도식이 정답을 그대로 보여 주면 안 되는 문항이라면 정답 부분을 hidden(수직선)·show_value:false(각도)·show_hands:false(시계)로 가린다. 도식의 body는 '축구공 상자 4개'처럼 그림 설명만 짧게 쓰고(질문 금지), answer·solution은 비운다. 한 문항만 보고 푸는 그림은 diagram 블록 대신 그 문항의 figure_json에 같은 형식으로 넣는다(프로그램이 그림을 문항 옆에 붙여 그린다). 여러 문항이 함께 보는 자료만 diagram 블록으로 두고 그 뒤에 short_answer 등 문항을 쓴다. figure_json이 있는 문항은 '위 그림' 대신 '다음 그림을 보고'처럼 쓴다.
 
 ## 정확성 규칙
 - 확실하지 않은 사실, 연도, 수치, 인물 정보는 쓰지 않는다. 계산 문항은 정답을 한 번 더 확인한다.
@@ -1250,7 +1287,7 @@ HTML, CSS, 디자인은 만들지 않는다. 모양은 프로그램이 정한다
 - 문항 번호·선택지 번호는 쓰지 않는다(프로그램이 붙인다).
 - 수·도형·측정·자료를 다루는 내용이면 이해를 돕는 diagram(도식)을 1~3개 넣는다 (묶음·배열·수직선·분수·시계·그래프·그림그래프·도형·각도·수 모형). 도식은 프로그램이 diagram_json대로 정확히 그린다.
   묶음 그림의 item은 문제 상황에 맞는 이모지(예: 도토리 🌰, 축구공 ⚽)로 한다. 과목과 상관없이 장면이나 등장인물을 떠올리게 하면 좋은 곳 1~2군데에는 scene(그림 카드: 이모지 그림 + 짧은 이름)을 넣어 학습지를 친근하게 만든다.
-  도식의 숫자는 문항·정답과 반드시 맞아야 한다. 도식이 정답을 그대로 보여 주면 안 되는 문항이라면 정답 부분을 hidden(수직선)·show_value:false(각도)·show_hands:false(시계)로 가린다. 도식의 body는 '축구공 상자 4개'처럼 그림 설명만 짧게 쓰고(질문 금지), answer·solution은 비운다. 도식을 보고 푸는 질문은 도식 바로 뒤에 short_answer 등 별도 문항으로 쓴다.
+  도식의 숫자는 문항·정답과 반드시 맞아야 한다. 도식이 정답을 그대로 보여 주면 안 되는 문항이라면 정답 부분을 hidden(수직선)·show_value:false(각도)·show_hands:false(시계)로 가린다. 도식의 body는 '축구공 상자 4개'처럼 그림 설명만 짧게 쓰고(질문 금지), answer·solution은 비운다. 한 문항만 보고 푸는 그림은 diagram 블록 대신 그 문항의 figure_json에 같은 형식으로 넣는다(프로그램이 그림을 문항 옆에 붙여 그린다). 여러 문항이 함께 보는 자료만 diagram 블록으로 두고 그 뒤에 short_answer 등 문항을 쓴다. figure_json이 있는 문항은 '위 그림' 대신 '다음 그림을 보고'처럼 쓴다.
 - image 컴포넌트는 쓰지 않는다.
 - 문항이 '위 대화·글·표·그림·수직선'을 가리키면 그 자료(reading·text·table·diagram)를 반드시 문항 앞에 넣는다. 정답이 문제 글에 드러나지 않게 한다(영어 첫 글자·철자·낱말을 묻는 문제에 그 영어 단어를 쓰지 않는다 — '강아지'처럼 한국어 뜻이나 그림으로 묻고, 그 앞 그림 카드 labels도 한국어로 쓴다).
 - 지시문은 '~해 보세요' 말투로 쓴다.
@@ -1519,6 +1556,8 @@ def revise_block(
     shown = {k: v for k, v in block.items() if not k.startswith("_") and k not in ("image",) and v not in ("", [], {}, 0, None)}
     if "diagram" in shown:
         shown["diagram_json"] = json.dumps(shown.pop("diagram"), ensure_ascii=False)
+    if "figure" in shown:
+        shown["figure_json"] = json.dumps(shown.pop("figure"), ensure_ascii=False)
     prompt = f"""너는 학습지 편집을 돕는 교사다. 아래 학습지의 구성요소 하나를 요청대로 고친다. JSON 하나로만 답한다.
 HTML, CSS, 디자인은 만들지 않는다.
 
@@ -1558,6 +1597,9 @@ HTML, CSS, 디자인은 만들지 않는다.
     new.size = block.get("size", "m")
     if not new.diagram and new.type == "diagram":
         new.diagram = block.get("diagram") or {}
+    # AI가 문항 안 그림을 빼먹으면 원래 그림을 둔다. 그림을 빼거나 고치라는 지시였으면 AI 결과를 따른다.
+    if not new.figure and new.type == block.get("type") and not re.search(r"그림.{0,8}(빼|없애|지우|제거)|figure_json", instruction):
+        new.figure = block.get("figure") or {}
     return _fix_choice_answers(Worksheet(blocks=[new])).blocks[0]
 
 
@@ -1603,6 +1645,7 @@ def _review_text(ws: Worksheet) -> tuple[str, dict[int, int]]:
             items = (" / ".join(re.sub(r"\[\[(.*?)\]\]", "(    )", it) for it in b.items)
                      if b.type in ("ox", "drill", "cornell") else "")
             lines.append(head + (f"\n   보기: {opts}" if opts else "") + (f"\n   항목: {items}" if items else "")
+                         + (f"\n   그림: {json.dumps(b.figure, ensure_ascii=False)}" if b.figure else "")
                          + f"\n   정답: {b.answer_text() or '(없음)'}" + (f"\n   해설: {b.solution}" if b.solution else ""))
         elif b.type == "diagram" and b.diagram:
             lines.append(f"[그림] {b.body} — {json.dumps(b.diagram, ensure_ascii=False)}")
@@ -1705,7 +1748,9 @@ def review_worksheet(*, api_key: str, ws: Worksheet, grade: int, subject: str, l
     def redo(job):
         n, note = job
         b = ws.blocks[where[n]]
-        fig = figure_of(n) if re.search(r"그림|도식|수 모형|수직선|시계|막대|그래프", note) else None
+        about_figure = bool(re.search(r"그림|도식|수 모형|수직선|시계|막대|그래프", note))
+        own_figure = n < EXPLAIN_BASE and bool(b.figure)
+        fig = figure_of(n) if about_figure and not own_figure else None  # 문항 안 그림이 있으면 앞의 공동 도식은 건드리지 않는다
         out = []
         others = []
         if n > EXPLAIN_BASE:  # 설명 글은 틀린 곳만 바로잡는다
@@ -1723,6 +1768,9 @@ def review_worksheet(*, api_key: str, ws: Worksheet, grade: int, subject: str, l
                        "(학습지에 없는 자료를 가리키지 않는다). 정답이 문제 글에 드러나지 않게 한다"
                        "(영어 철자를 묻는 문제에 그 영어 단어를 보여 주지 않는다).\n"
                        "다른 문항과 내용·정답이 겹치지 않게 한다. 다른 문항들:\n" + "\n".join(others) + "\n" + limits)
+        if own_figure and about_figure:
+            instruction += ("\n이 문항의 figure_json(문항 안 그림)도 문항에 맞게 고쳐 함께 쓴다. 그림이 정답을 그대로 보여 주면 안 된다"
+                            "(문제의 수를 보여 주거나 정답 부분을 가린다).")
         try:
             out.append((where[n], revise_block(api_key=api_key, block=b.model_dump(), instruction=instruction,
                                                context=context, model=model)))

@@ -19,7 +19,7 @@ from .illustration import Decoration
 from .schema import Worksheet
 from .theme import Theme
 
-FORMAT_VERSION = 4  # 4: 원문과 분리한 장식 삽화. 예전 파일도 그대로 열린다.
+FORMAT_VERSION = 5  # 4: 원문과 분리한 장식 삽화, 5: 문항 안 그림(Block.figure). 예전 파일도 그대로 열린다.
 _DATA_TAG = re.compile(
     r'<script[^>]*\bid=["\']hanjang-data["\'][^>]*>(.*?)</script>', re.DOTALL | re.IGNORECASE
 )
@@ -38,6 +38,7 @@ class Saved:
     show_answers: bool | None = None
     form: Form | None = None
     decoration: Decoration | None = None
+    newer: bool = False  # 이 앱보다 새 형식으로 저장한 파일 — 이 앱이 모르는 내용은 빠졌을 수 있다
 
 
 def pack(ws: Worksheet, theme: Theme, level: str, footer: str, show_answers: bool = False,
@@ -89,6 +90,7 @@ def unpack(filename: str, data: bytes) -> Saved:
                 show_answers=obj.get("show_answers") if isinstance(obj.get("show_answers"), bool) else None,
                 form=Form.model_validate(form) if isinstance(form, dict) else None,
                 decoration=Decoration.model_validate(obj["decoration"]) if isinstance(obj.get("decoration"), dict) else None,
+                newer=isinstance(obj.get("version"), int) and obj["version"] > FORMAT_VERSION,
             )
         return Saved(worksheet=Worksheet.model_validate(obj))  # 예전 '구조(JSON) 저장' 파일
     except ValidationError as e:

@@ -82,6 +82,7 @@ class Block(BaseModel):
     answer: str = ""  # 문항의 정답 (정답·해설 쪽에 표시). 빈칸 채우기는 [[정답]]에서 자동으로 뽑는다.
     solution: str = ""  # 해설: 정답인 까닭을 1~2문장으로
     diagram: dict = Field(default_factory=dict)  # 도식 설계도 (diagrams.KINDS). 그림은 프로그램이 그린다.
+    figure: dict = Field(default_factory=dict)  # 문항 안 그림: 이 문항 하나만 보는 도식 설계도 (diagram과 같은 형식)
 
     @model_validator(mode="before")
     @classmethod
@@ -89,9 +90,11 @@ class Block(BaseModel):
         # AI는 diagram_json(문자열)으로 준다 → 설계도(dict)로 바꾼다.
         if isinstance(data, dict) and not data.get("diagram") and data.get("diagram_json"):
             data = {**data, "diagram": data["diagram_json"]}
+        if isinstance(data, dict) and not data.get("figure") and data.get("figure_json"):
+            data = {**data, "figure": data["figure_json"]}
         return data
 
-    @field_validator("diagram", mode="before")
+    @field_validator("diagram", "figure", mode="before")
     @classmethod
     def _safe_diagram(cls, v: object) -> dict:
         return diagrams.normalize(v) if v else {}
@@ -179,6 +182,7 @@ def response_schema() -> dict:
                         "answer": {"type": "string", "description": "문항의 정답 (요청받았을 때만)"},
                         "solution": {"type": "string", "description": "문항의 해설 1~2문장 (요청받았을 때만)"},
                         "diagram_json": {"type": "string", "description": "diagram일 때만: 도식 설계도 JSON 문자열. 아니면 빈 문자열"},
+                        "figure_json": {"type": "string", "description": "문항일 때만: 이 문항 하나만 보고 푸는 그림의 도식 설계도 JSON 문자열(diagram_json과 같은 형식). 그림이 없으면 빈 문자열"},
                         # image 전용: 첨부 파일 속 그림의 위치. 프로그램이 이 영역을 잘라 그림으로 넣는다.
                         "file": {"type": "integer", "description": "image: 몇 번째 첨부 파일인지 (1부터)"},
                         "page": {"type": "integer", "description": "image: PDF의 쪽 번호 (1부터). 이미지 파일은 1"},
@@ -189,7 +193,7 @@ def response_schema() -> dict:
                         },
                     },
                     # 선택 항목으로 두면 가벼운 모델이 내용·정답을 통째로 빼먹는다. 해당 없는 칸은 빈 값으로 받는다.
-                    "required": ["type", "title", "body", "items", "rows", "answer", "solution", "diagram_json"],
+                    "required": ["type", "title", "body", "items", "rows", "answer", "solution", "diagram_json", "figure_json"],
                 },
             },
         },
@@ -212,6 +216,8 @@ def component_guide() -> str:
         lines
         + "\n\n### 수와 식 쓰기\n- 분수는 2/6처럼, 대분수는 '1 2/3'처럼 쓴다. LaTeX(\\frac, $…$)는 쓰지 않는다. "
         "곱셈·나눗셈은 ×, ÷ 기호로 쓴다. 날짜는 '3월 1일'처럼 쓴다(3/1은 분수로 보인다)."
+        + "\n\n### 문항 안 그림 (figure_json)\n- 문항 하나만 보고 푸는 그림은 그 문항의 figure_json에 diagram_json과 같은 형식으로 쓴다. "
+        "여러 문항이 함께 보는 그림은 diagram 블록으로 쓴다. 그림이 없는 문항과 문항이 아닌 블록은 빈 문자열."
         + "\n\n### diagram_json 형식 (kind와 아래 값들. 예: {\"kind\": \"groups\", \"groups\": 16, \"per_group\": 4})\n"
         + diagrams.guide()
     )

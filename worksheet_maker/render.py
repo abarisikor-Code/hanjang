@@ -10,7 +10,7 @@ from jinja2 import Environment, FileSystemLoader
 from markupsafe import Markup, escape
 
 from . import docform
-from .diagrams import render_svg
+from .diagrams import SIDE_KINDS, render_svg
 from .forms import Form
 from .illustration import Decoration
 from .saved import pack
@@ -137,7 +137,7 @@ def _env() -> Environment:
         svg=render_svg,
         option_text=_option_text,
     )
-    env.globals.update(CIRCLED=CIRCLED, IMAGE_SIZES=IMAGE_SIZES, option_cols=_option_cols, concept_item=_concept_item)
+    env.globals.update(CIRCLED=CIRCLED, IMAGE_SIZES=IMAGE_SIZES, SIDE_KINDS=SIDE_KINDS, option_cols=_option_cols, concept_item=_concept_item)
     return env
 
 

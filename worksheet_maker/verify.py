@@ -292,9 +292,10 @@ def missing_sources(ws: Worksheet) -> list[tuple[int, str]]:
         if b.type in QUESTION_TYPES:
             num += 1
             text = f"{b.title} {b.body}"
+            here = seen | ({"diagram"} if b.figure else set())  # 문항 안 그림도 '위 그림'의 자료다
             for pattern, kinds in _SOURCES:
                 m = pattern.search(text)
-                if m and not (seen & kinds) and not ("\n" in b.body.strip() and kinds & {"reading", "text", "quote"}):
+                if m and not (here & kinds) and not ("\n" in b.body.strip() and kinds & {"reading", "text", "quote"}):
                     found.append((num, f"'{m.group(0)}'를 가리키는데 학습지에 그 자료가 없어요"))
                     break
         seen.add(b.type)
@@ -315,14 +316,16 @@ def answer_shown(ws: Worksheet) -> list[tuple[int, str]]:
         num += 1
         if b.type == "ox":  # '맞으면 O'의 O는 정답이 드러난 것이 아니다
             continue
+        own = {w.lower() for lab in b.figure.get("labels") or [] for w in re.findall(r"[A-Za-z]{2,}", str(lab))}
+        visible = shown | own  # 문항 안 그림 카드의 이름표도 이 문항에서 보인다
         # 정답 영어 낱말 (빈칸이면 빈칸을 채운 낱말: 'c[[a]]t' → cat)이 바로 위 그림 카드에 적혀 있으면 정답이 보인다
         if b.type == "fill_blank":
             words = ["".join(m.groups()) for m in re.finditer(r"([A-Za-z]*)\[\[([A-Za-z]{1,20})\]\]([A-Za-z]*)", b.body)]
         else:
             words = [re.sub(rf"^[{CIRCLED}]\s*", "", b.answer.strip())]
-        hit = next((w for w in words if re.fullmatch(r"[A-Za-z]{2,20}", w) and w.lower() in shown), None)
+        hit = next((w for w in words if re.fullmatch(r"[A-Za-z]{2,20}", w) and w.lower() in visible), None)
         if hit:
-            found.append((num, f"정답 '{hit}'가 바로 위 그림 카드 이름표에 그대로 적혀 있어요"))
+            found.append((num, f"정답 '{hit}'가 그림 카드 이름표에 그대로 적혀 있어요"))
             continue
         if b.type == "drill":  # 'apple → [[a]]pple'처럼 같은 줄에 그 낱말을 다 보여 주고 철자를 묻는 연습 문제
             for it in b.items:
@@ -368,7 +371,7 @@ def figure_issues(ws: Worksheet) -> list[tuple[int, str]]:
                 found.append((num, "선택형 보기에 같은 것이 두 번 있어요"))
         if "표" in text and last_table is not None and len(last_table.rows) < 2:
             found.append((num, "표를 보고 풀라는데 표가 비어 있어요"))
-        fig, last_fig = last_fig, None  # 그림 바로 뒤 첫 문항만 본다
+        fig, last_fig = b.figure or last_fig, None  # 문항 안 그림, 없으면 그림 바로 뒤 첫 문항만 본다
         if fig and fig.get("kind") == "base_ten" and re.search(r"\d\s*[+\-−]\s*\d", text):
             shown = fig.get("hundreds", 0) * 100 + fig.get("tens", 0) * 10 + fig.get("ones", 0)
             numbers = {int(x) for x in re.findall(r"\d+", text)}

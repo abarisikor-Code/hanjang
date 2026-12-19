@@ -173,8 +173,13 @@ tr { break-inside: avoid; }
 }
 .qn-circle .q-num { border-radius: 50%; }
 .qn-box .q-num { border-radius: calc(var(--radius) * .4); }
-.q-text { flex: 1; }
-.q-text p:first-child { font-weight: 500; }
+.q-text { flex: 1; min-width: 0; }
+/* 문항 안 그림 (Block.figure): 좁은 그림은 문항 글 오른쪽, 넓은 그림은 문항 글 아래. 번호·설명 줄 없이 문항의 일부로 그린다. */
+.q-text::after { content: ""; display: table; clear: both; }
+.q-fig .dg { max-height: 70mm; }
+.q-fig.side { float: right; width: 34%; max-width: 50mm; margin: 0 0 1.5mm 3mm; }  /* 글보다 앞에 두어 글이 그림 옆을 흐른다 */
+.q-fig.below { width: 100%; max-width: 120mm; margin: 2mm auto 1mm; }
+.q-text p:first-of-type { font-weight: 500; }
 
 .line { height: var(--line-h); border-bottom: var(--b1) solid #777; }
 .answer-short { display: flex; align-items: flex-end; gap: 2mm; margin: 1mm 0 0 8mm; }
@@ -345,7 +350,7 @@ main.sheet { counter-reset: secnum; }
 }
 .form-box.dn-circle .q-num { border-radius: 50%; }
 .form-box.dn-box .q-num { background: var(--df-lbg); }
-.form-box.df .q-text p:first-child { font-weight: var(--df-qw); }
+.form-box.df .q-text p:first-of-type { font-weight: var(--df-qw); }
 .form-box.df .line { border-bottom: var(--df-lw2) solid var(--df-lc); }
 .form-box.df .ans-label { display: none; }
 .form-box.df .answer-box { border: 0; padding: 0; }

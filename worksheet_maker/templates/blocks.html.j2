@@ -1,6 +1,6 @@
 {% macro lines(n) %}{% for _ in range(n) %}<div class="line"></div>{% endfor %}{% endmacro %}
-{% macro q_head(num, body, blanks=False, pts=0) %}
-  <div class="q-head"><span class="q-num">{{ num }}</span><div class="q-text">{{ body|paras(blanks) }}</div>{% if pts %}<span class="q-pts">[{{ pts }}점]</span>{% endif %}</div>
+{% macro q_head(num, body, blanks=False, pts=0, fig=None) %}
+  <div class="q-head"><span class="q-num">{{ num }}</span><div class="q-text">{% if fig and fig.kind in SIDE_KINDS %}<div class="q-fig side">{{ fig|svg }}</div>{% endif %}{{ body|paras(blanks) }}{% if fig and fig.kind not in SIDE_KINDS %}<div class="q-fig below">{{ fig|svg }}</div>{% endif %}</div>{% if pts %}<span class="q-pts">[{{ pts }}점]</span>{% endif %}</div>
 {% endmacro %}
 
 {% for b, num in blocks %}
@@ -67,19 +67,19 @@
 
 {% elif b.type == "short_answer" %}
 <section class="blk q short"{{ ed }}>
-  {{ q_head(num, b.body, pts=ex.pts) }}
+  {{ q_head(num, b.body, pts=ex.pts, fig=b.figure) }}
   <div class="answer-short"><span class="ans-label">답</span><div class="ans-lines">{{ lines(b.answer_lines()) }}</div></div>
 </section>
 
 {% elif b.type == "essay" %}
 <section class="blk q essay"{{ ed }}>
-  {{ q_head(num, b.body, pts=ex.pts) }}
+  {{ q_head(num, b.body, pts=ex.pts, fig=b.figure) }}
   <div class="answer-box">{{ lines(b.answer_lines()) }}</div>
 </section>
 
 {% elif b.type == "multiple_choice" %}
 <section class="blk q mc"{{ ed }}>
-  {{ q_head(num, b.body, pts=ex.pts) }}
+  {{ q_head(num, b.body, pts=ex.pts, fig=b.figure) }}
   <ol class="options" style="--cols: {{ [option_cols(b.items), 2]|min if ws.kind == "test" else option_cols(b.items) }}">
     {% for o in b.items %}<li><span class="opt-num">{{ CIRCLED[loop.index0] if loop.index0 < 10 else loop.index }}</span>{{ o|option_text|inline }}</li>{% endfor %}
   </ol>
@@ -87,12 +87,12 @@
 
 {% elif b.type == "fill_blank" %}
 <section class="blk q fill"{{ ed }}>
-  {{ q_head(num, b.body, True, pts=ex.pts) }}
+  {{ q_head(num, b.body, True, pts=ex.pts, fig=b.figure) }}
 </section>
 
 {% elif b.type == "ox" %}
 <section class="blk q ox"{{ ed }}>
-  {{ q_head(num, b.title or "다음 설명이 맞으면 O, 틀리면 X에 표시하시오.", pts=ex.pts) }}
+  {{ q_head(num, b.title or "다음 설명이 맞으면 O, 틀리면 X에 표시하시오.", pts=ex.pts, fig=b.figure) }}
   {% if b.items %}
   <table class="ox-table">
     {% for it in b.items %}
@@ -104,7 +104,7 @@
 
 {% elif b.type == "drawing" %}
 <section class="blk q drawing"{{ ed }}>
-  {{ q_head(num, b.body, pts=ex.pts) }}
+  {{ q_head(num, b.body, pts=ex.pts, fig=b.figure) }}
   <div class="draw-box" style="height: calc(var(--line-h) * {{ b.answer_lines() }})"></div>
 </section>
 
@@ -130,7 +130,7 @@
 
 {% elif b.type == "drill" %}
 <section class="blk q drill"{{ ed }}>
-  {{ q_head(num, b.title or b.body or "다음 문제를 풀어 보세요.", pts=ex.pts) }}
+  {{ q_head(num, b.title or b.body or "다음 문제를 풀어 보세요.", pts=ex.pts, fig=b.figure) }}
   <ol class="drill-grid" style="--cols: {{ ex.cols }}">
     {% for it in b.items %}<li><span class="d-no">({{ loop.index }})</span><span class="d-q">{{ it|blanks }}</span></li>{% endfor %}
   </ol>
@@ -139,7 +139,7 @@
 
 {% elif b.type == "cornell" %}
 <section class="blk q cornell"{{ ed }}>
-  {{ q_head(num, b.title or "핵심 내용을 정리해 보세요.", pts=ex.pts) }}
+  {{ q_head(num, b.title or "핵심 내용을 정리해 보세요.", pts=ex.pts, fig=b.figure) }}
   <table class="cornell-table">
     <thead><tr><th>핵심어</th><th>정리</th></tr></thead>
     <tbody>

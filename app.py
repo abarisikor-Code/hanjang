@@ -213,17 +213,17 @@ FIELDS: dict[str, list[tuple[str, str]]] = {
     "quote": [("body", "인용문"), ("source", "말한 사람·출처")],
     "table": [("title", "표 제목 (선택)"), ("rows", "표 내용 (칸은 | 로 구분, 첫 줄은 머리글)")],
     "activity": [("title", "활동 이름"), ("body", "안내문"), ("items", "진행 순서 (한 줄에 하나)")],
-    "short_answer": [("body", "질문"), ("lines", "답 줄 수"), ("answer", "정답 (선택)"), ("solution", "해설 (선택)")],
-    "essay": [("body", "질문"), ("lines", "답 줄 수"), ("answer", "예시 답안 (선택)"), ("solution", "해설 (선택)")],
-    "multiple_choice": [("body", "질문"), ("items", "선택지 (한 줄에 하나, 번호 없이)"), ("answer", "정답 (예: ③ 눈이 내린다)"), ("solution", "해설 (선택)")],
-    "fill_blank": [("body", "문장 — 빈칸 자리는 [[정답]]처럼 쓰세요"), ("solution", "해설 (선택)")],
-    "ox": [("title", "지시문 (비우면 기본 문구)"), ("items", "진술문 (한 줄에 하나)"), ("answer", "정답 (예: (1) O (2) X)"), ("solution", "해설 (선택)")],
-    "drawing": [("body", "지시문"), ("lines", "상자 높이 (줄 단위)"), ("solution", "해설 (선택)")],
+    "short_answer": [("body", "질문"), ("lines", "답 줄 수"), ("answer", "정답 (선택)"), ("solution", "해설 (선택)"), ("figure", "문항 옆 그림 (선택)")],
+    "essay": [("body", "질문"), ("lines", "답 줄 수"), ("answer", "예시 답안 (선택)"), ("solution", "해설 (선택)"), ("figure", "문항 옆 그림 (선택)")],
+    "multiple_choice": [("body", "질문"), ("items", "선택지 (한 줄에 하나, 번호 없이)"), ("answer", "정답 (예: ③ 눈이 내린다)"), ("solution", "해설 (선택)"), ("figure", "문항 옆 그림 (선택)")],
+    "fill_blank": [("body", "문장 — 빈칸 자리는 [[정답]]처럼 쓰세요"), ("solution", "해설 (선택)"), ("figure", "문항 옆 그림 (선택)")],
+    "ox": [("title", "지시문 (비우면 기본 문구)"), ("items", "진술문 (한 줄에 하나)"), ("answer", "정답 (예: (1) O (2) X)"), ("solution", "해설 (선택)"), ("figure", "문항 옆 그림 (선택)")],
+    "drawing": [("body", "지시문"), ("lines", "상자 높이 (줄 단위)"), ("solution", "해설 (선택)"), ("figure", "문항 옆 그림 (선택)")],
     "diagram": [("diagram", "도식"), ("size", "크기"), ("body", "그림 설명 (그림 아래 [그림 1]과 함께 표시)")],
     "image": [("image", "그림 파일"), ("size", "크기"), ("body", "그림 설명 (그림 아래 [그림 1]과 함께 표시)"), ("source", "출처 (선택)")],
     "reflection": [("title", "제목 (비우면 '스스로 점검하기')"), ("items", "점검 항목 (한 줄에 하나)")],
-    "drill": [("title", "지시문 (예: 계산해 보세요.)"), ("items", "문제 (한 줄에 하나, 정답 자리는 [[정답]]처럼)")],
-    "cornell": [("title", "소주제"), ("items", "핵심어: 설명 (한 줄에 하나, 빈칸은 [[정답]]처럼)")],
+    "drill": [("title", "지시문 (예: 계산해 보세요.)"), ("items", "문제 (한 줄에 하나, 정답 자리는 [[정답]]처럼)"), ("figure", "문항 옆 그림 (선택)")],
+    "cornell": [("title", "소주제"), ("items", "핵심어: 설명 (한 줄에 하나, 빈칸은 [[정답]]처럼)"), ("figure", "문항 옆 그림 (선택)")],
     "bingo": [("title", "제목 (비우면 '정답 빙고')"), ("items", "헷갈리는 오답 (한 줄에 하나) — 정답은 문항에서 자동으로 들어가요")],
 }
 TYPE_LABEL = {k: v[0] for k, v in BLOCK_TYPES.items()}
@@ -492,14 +492,15 @@ def _clear_image(bid: str) -> None:
     ss.open_id = bid
 
 
-def _diagram_editor(b: dict, bid: str) -> None:
-    """도식: 종류를 고르면 그 종류에 맞는 칸이 나온다. 그림은 오른쪽 미리보기에서 바로 보인다."""
-    spec = b.get("diagram") or {}
+def _diagram_editor(b: dict, bid: str, field: str = "diagram", prefix: str = "dg") -> None:
+    """도식: 종류를 고르면 그 종류에 맞는 칸이 나온다. 그림은 오른쪽 미리보기에서 바로 보인다.
+    field="figure"면 문항 안 그림을 고친다(위젯 키는 prefix로 구분)."""
+    spec = b.get(field) or {}
     kinds = list(diagrams.KINDS)
     kind = st.selectbox(
         "그림 종류", kinds, index=kinds.index(spec["kind"]) if spec.get("kind") in kinds else 0,
         format_func=lambda k: f"{diagrams.KINDS[k][0]} — {diagrams.KINDS[k][1].split('.')[0]}",
-        key=f"{bid}_dg_kind", on_change=_focus, args=(bid,),
+        key=f"{bid}_{prefix}_kind", on_change=_focus, args=(bid,),
     )
     defaults = diagrams.KINDS[kind][2]
     cur = {**defaults, **(spec if spec.get("kind") == kind else {})}
@@ -507,7 +508,7 @@ def _diagram_editor(b: dict, bid: str) -> None:
     cols = st.columns(2)
     for n, (name, default) in enumerate(defaults.items()):
         label = diagrams.PARAM_LABELS.get(name, name)
-        key = f"{bid}_dg_{kind}_{name}"
+        key = f"{bid}_{prefix}_{kind}_{name}"
         col = cols[n % 2]
         if name in diagrams.CHOICES and not isinstance(default, list):
             opts = list(diagrams.CHOICES[name])
@@ -529,12 +530,22 @@ def _diagram_editor(b: dict, bid: str) -> None:
     if kind == "groups":
         st.caption("모양에 🌰 ⚽ 🍎 같은 그림(이모지)을 쓰려면 아래 칸에 붙여 넣으세요.")
         emo = st.text_input("그림으로 바꾸기 (이모지 하나)", value=cur["item"] if len(str(cur["item"])) <= 3 else "",
-                            key=f"{bid}_dg_groups_emoji", on_change=_focus, args=(bid,))
+                            key=f"{bid}_{prefix}_groups_emoji", on_change=_focus, args=(bid,))
         if emo.strip():
             new["item"] = emo.strip()
-    b["diagram"] = diagrams.normalize(new)
-    if not b["diagram"]:
+    b[field] = diagrams.normalize(new)
+    if not b[field]:
         st.warning("이 값으로는 그릴 수 없어요. 숫자와 항목 수를 확인해 주세요.")
+
+
+def _figure_editor(b: dict, bid: str) -> None:
+    """문항 안 그림: 켜면 도식 칸이 나오고, 그림이 문항 글 옆(좁은 그림)이나 아래(넓은 그림)에 붙는다."""
+    on = st.checkbox("이 문항에 그림 넣기", value=bool(b.get("figure")), key=f"{bid}_fig_on", on_change=_focus, args=(bid,),
+                     help="시계·각도·도형처럼 좁은 그림은 문항 오른쪽에, 그래프·수직선은 문항 아래에 붙어요.")
+    if on:
+        _diagram_editor(b, bid, field="figure", prefix="fig")
+    else:
+        b["figure"] = {}
 
 
 def _add(kind: str) -> None:
@@ -582,7 +593,9 @@ def _open_saved(widget_key: str) -> None:
     set_form(saved.form)  # 양식에 넣어 저장한 파일이면 그 양식도 되살린다
     ss.decoration = saved.decoration.model_dump() if saved.decoration else None
     ss.last_req = None
-    ss.p_msg = ("success", f"'{saved.worksheet.title}'을(를) 열었어요. 이어서 고치고 저장하세요.")
+    ss.p_msg = ("warning", f"'{saved.worksheet.title}'을(를) 열었어요. 더 새 버전의 한장에서 저장한 파일이라 이 버전이 모르는 내용"
+                "(예: 새 그림 기능)은 빠졌을 수 있어요. 내용을 확인한 뒤 고치고 저장하세요.") if saved.newer else \
+        ("success", f"'{saved.worksheet.title}'을(를) 열었어요. 이어서 고치고 저장하세요.")
     ss.page = "result"
 
 
@@ -610,8 +623,9 @@ def _describe(b: dict) -> str:
         lines.append(re.sub(r"\[\[(.*?)\]\]", r"(빈칸: \1)", b["body"]))
     for k, it in enumerate(b.get("items") or [], 1):
         lines.append(f"{'①②③④⑤⑥⑦⑧⑨⑩'[k - 1] if b['type'] == 'multiple_choice' and k <= 10 else '-'} {it}")
-    if b.get("diagram"):
-        lines.append(f"그림: {diagrams.KINDS[b['diagram']['kind']][0]} {json.dumps({k: v for k, v in b['diagram'].items() if k != 'kind'}, ensure_ascii=False)}")
+    for fkey in ("diagram", "figure"):
+        if b.get(fkey):
+            lines.append(f"그림: {diagrams.KINDS[b[fkey]['kind']][0]} {json.dumps({k: v for k, v in b[fkey].items() if k != 'kind'}, ensure_ascii=False)}")
     if b.get("answer"):
         lines.append(f"✅ 정답: {b['answer']}")
     if b.get("solution"):
@@ -758,6 +772,8 @@ def block_list() -> None:
                 key = f"{bid}_{field}"
                 if field == "diagram":
                     _diagram_editor(b, bid)
+                elif field == "figure":
+                    _figure_editor(b, bid)
                 elif field == "image":
                     if b.get("image"):
                         st.image(images.data_uri_bytes(b["image"]), width=220)
@@ -2150,7 +2166,7 @@ _EDIT_MSG = {"text": "고쳤어요. ↩ 되돌리기로 되돌릴 수 있어요.
              "delete": "뺐어요. ↩ 되돌리기로 살릴 수 있어요.", "edit": "왼쪽 '내용 고치기'에 그 칸을 펼쳤어요."}
 
 
-_INLINE_SKIP = {"diagram", "image", "size", "lines"}
+_INLINE_SKIP = {"diagram", "figure", "image", "size", "lines"}
 _MULTI = {"body", "items", "rows", "solution"}
 _LINE_TYPES = {"short_answer", "essay", "drawing"}
 
@@ -2438,7 +2454,7 @@ def page_result() -> None:
         step_bar(SINGLE_STEPS if ss.last_req["kind"] == "single" else FUSION_STEPS, 4)
     if "p_msg" in ss:
         kind, msg = ss.pop("p_msg")
-        (st.success if kind == "success" else st.error)("🎉 " + msg if kind == "success" else msg)
+        (st.success if kind == "success" else st.warning if kind == "warning" else st.error)("🎉 " + msg if kind == "success" else msg)
         if kind == "success" and ss.get("last_req"):
             reviewed, fixes = ss.get("review_notes", (False, []))
             done = "AI 검토와 계산 검산을 거쳤지만" if reviewed else "계산 문제는 프로그램이 검산했지만"

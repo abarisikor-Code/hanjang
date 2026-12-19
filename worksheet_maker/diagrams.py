@@ -48,6 +48,9 @@ KINDS: dict[str, tuple[str, str, dict]] = {
     "base_ten": ("수 모형", "자릿값. hundreds(백 모형 0~9), tens(십 모형 0~9), ones(일 모형 0~9)", {"hundreds": 1, "tens": 3, "ones": 5}),
 }
 
+# 문항 안 그림(Block.figure)을 문항 글 오른쪽에 둘 좁은 그림. 나머지(그래프·수직선·그림 카드 등)는 문항 글 아래에 둔다.
+SIDE_KINDS = frozenset({"clock", "angle", "fraction", "shape", "base_ten", "array", "groups"})
+
 
 # 글자 칸 중 정해진 값만 받는 것 (편집 화면에서 고르기 상자로 보여 준다): 값 → 한국어 이름
 CHOICES: dict[str, dict[str, str]] = {
