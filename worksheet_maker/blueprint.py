@@ -85,7 +85,7 @@ def parse(data: dict, n: int, minimum: int, kind: str = "standard") -> tuple[lis
     if kind in ("standard", "test") and n >= 4 and not {"적용", "이유 설명"} <= levels:
         why.append("수준 부족")
     counts = [sum(q["qtype"] == t for q in questions) for t in QTYPES]
-    if max(counts, default=0) * 3 > n * 2:
+    if n >= 4 and max(counts, default=0) * 3 > n * 2:
         why.append("형식 편중")
     return questions, why
 

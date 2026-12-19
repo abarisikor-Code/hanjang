@@ -12,15 +12,16 @@ from importlib.metadata import PackageNotFoundError, version
 from uuid import uuid4
 
 _current: ContextVar = ContextVar('generation_diagnostics', default=None)
-_stages = {'AI 응답': 'ai', '1단계 · 초안 설계': 'draft',
+_stages = {'AI 응답': 'ai', '1단계 · 설계도': 'blueprint', '1단계 · 초안 설계': 'draft',
            '1단계 · 초안 만들기': 'draft', '2단계 · 내용 검토': 'review', '검토 후 수정': 'repair'}
-_events = {'start', 'phase_budget', 'request_start', 'request_end', 'request_settings', 'wait', 'budget_stop', 'verification', 'review_findings', 'finish'}
+_events = {'start', 'phase_budget', 'request_start', 'request_end', 'request_settings', 'wait', 'budget_stop', 'verification', 'review_findings', 'blueprint', 'finish'}
 _outcomes = {'success', 'busy', 'timeout', 'quota', 'model', 'output', 'key', 'other',
              'pending_review', 'failed', 'interrupted', 'running', 'success_with_review_warning'}
 _numbers = {'remaining_seconds', 'duration_seconds', 'timeout_seconds', 'prompt_chars',
             'attachment_count', 'http_status', 'wait_seconds', 'budget_seconds', 'verified_answers',
-            'required_issues', 'advisory_issues', 'unresolved_issues'}
-_categories = {'realism', 'linkage', 'repetition', 'leakage', 'scope', 'answer', 'material'}
+            'required_issues', 'advisory_issues', 'unresolved_issues',
+            'planned_figures', 'minimum_figures', 'blueprint_retried', 'blueprint_failed'}
+_categories = {'realism', 'linkage', 'repetition', 'leakage', 'scope', 'answer', 'material', 'figure'}
 
 
 def _utc():

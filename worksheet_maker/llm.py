@@ -38,6 +38,8 @@ GENERATION_REQUEST_TIMEOUT = 60
 FALLBACK_REQUEST_TIMEOUT = 90
 GENERATION_TIME_BUDGET = 210
 DRAFT_TIME_BUDGET = 90
+BLUEPRINT_TIME_BUDGET = 30  # 설계도는 초안 예산 안에서 이만큼만 쓴다. 실패하면 설계도 없이 쓴다.
+BLUEPRINT_MODEL: str | None = None  # 설계도 단계만 먼저 쓸 모델 (측정 도구의 --blueprint-model). None이면 고른 모델.
 REVIEW_TIME_BUDGET = 120
 GENERATION_MODELS = ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash"]
 _budget_deadline: ContextVar = ContextVar("generation_deadline", default=None)
@@ -724,16 +726,20 @@ def _generation_client(api_key: str):
 def _generate_for_request(client, model: str, prompt: str, *, request: str, context: str,
                           n_questions: int, kind: str = "standard", plan_activity: bool = True,
                           force_context: bool = False, task_type: str | None = None,
-                          subjects: list[str] | None = None) -> tuple[str, str]:
-    """관심사·융합·탐구의 상황과 문항을 함께 설계하고 코드가 그대로 옮긴다."""
+                          subjects: list[str] | None = None, grade: int = 0, subject: str = "") -> tuple[str, str]:
+    """관심사·융합·탐구의 상황과 문항을 함께 설계하고 코드가 그대로 옮긴다.
+    grade가 있으면(앱 경로) 문항마다 그림을 정한 설계도를 먼저 만들고 최소 그림 수를 검토한다."""
+    from . import blueprint
+
     force_context = force_context or kind == "inquiry"
+    minimum = blueprint.min_figures(grade, subject, kind, n_questions) if grade else 0
     if plan_activity and kind == "inquiry" and task_type is None:
         from . import activity
 
         _notify("좋아하는 주제와 배울 내용을 엮어 활동을 설계하는 중…")
         order = _design_order(model)
         plan_prompt = activity.build_prompt(context=context, request=request, n_questions=n_questions,
-                                            kind=kind, force_context=force_context)
+                                            kind=kind, force_context=force_context, min_figures=minimum)
 
         def design(chosen_model, instruction=plan_prompt):
             raw = _generate(client, chosen_model, instruction, [], activity.response_schema())
@@ -752,21 +758,58 @@ def _generate_for_request(client, model: str, prompt: str, *, request: str, cont
             if ws is not None:
                 return _review_saved_draft(client, dict(mode="activity", draft=plan, used=used, requested_model=model, prompt=plan_prompt,
                     request=request, context=context, n_questions=n_questions, kind=kind,
-                    task_type=task_type, subjects=subjects, attempt=0, phase="review", issues=[]), use_remaining_budget=True)
+                    task_type=task_type, subjects=subjects, attempt=0, phase="review", issues=[],
+                    blueprint=None, min_figures=minimum, subject=subject), use_remaining_budget=True)
         except ReviewInterrupted:
             raise
         except AnalyzeError as exc:
             raise AnalyzeError(f"관심사를 엮는 활동 설계를 마치지 못했어요.\n{exc}") from exc
     return _generate_reviewed_worksheet(client, model, prompt, request=request, context=context,
-                                       n_questions=n_questions, kind=kind, task_type=task_type, subjects=subjects)
+                                       n_questions=n_questions, kind=kind, task_type=task_type, subjects=subjects,
+                                       grade=grade, subject=subject)
+
+
+def _make_blueprint(client, model: str, *, context: str, request: str, kind: str, n: int, minimum: int) -> list[dict] | None:
+    """문항마다 목표·형식·수준·그림을 정한 설계도. 한 모델로 한 번(부족하면 사유를 붙여 한 번 더) 묻고,
+    실패하면 None — 학습지는 설계도 없이 예전대로 만든다. 대체 모델은 쓰지 않는다(느린 대체로 초안 시간을 잃지 않게)."""
+    from . import blueprint
+
+    base = blueprint.build_prompt(context=context, request=request, kind=kind, n=n, minimum=minimum)
+    first = BLUEPRINT_MODEL or model
+    retried = False
+
+    def ask(instruction):
+        def call(chosen):
+            raw = _generate(client, chosen, instruction, [], blueprint.response_schema())
+            try:
+                return blueprint.parse(_parse_json(raw), n, minimum, kind=kind)
+            except (AnalyzeError, ValueError, TypeError, AttributeError) as exc:
+                raise _BrokenOutput("설계도를 읽지 못했습니다.") from exc
+        (plan, why), _ = _with_retry([first], call, stage="1단계 · 설계도")
+        return plan, why
+
+    try:
+        with generation_phase_budget(BLUEPRINT_TIME_BUDGET):
+            _notify("문항마다 확인할 내용과 그림을 먼저 설계하는 중…")
+            plan, why = ask(base)
+            if why:
+                retried = True
+                plan, _ = ask(base + "\n## 앞 설계도에서 고칠 점\n" + ", ".join(why) + " — 이 점을 채워 다시 설계한다.")
+    except AnalyzeError:
+        diagnostics.emit('blueprint', minimum_figures=minimum, blueprint_failed=1, blueprint_retried=int(retried))
+        return None
+    diagnostics.emit('blueprint', planned_figures=sum(bool(q["figure_kind"]) for q in plan),
+                     minimum_figures=minimum, blueprint_retried=int(retried), blueprint_failed=0)
+    return plan
 
 
 def _generate_reviewed_worksheet(client, model, prompt, *, request, context, n_questions, kind,
-                                 task_type=None, subjects=None):
+                                 task_type=None, subjects=None, grade: int = 0, subject: str = ""):
     """공동 상황을 강요하지 않고 네 유형의 새 문제를 유형별로 검토한다."""
-    from . import activity, content_review
+    from . import activity, blueprint, content_review
 
     order = _design_order(model)
+    minimum = blueprint.min_figures(grade, subject, kind, n_questions) if grade else 0
 
     def design(chosen, instruction):
         raw = _generate(client, chosen, instruction, [], response_schema())
@@ -778,11 +821,17 @@ def _generate_reviewed_worksheet(client, model, prompt, *, request, context, n_q
         except (AnalyzeError, ValueError, TypeError, AttributeError) as exc:
             raise _BrokenOutput("새 학습지 응답을 읽지 못했습니다.") from exc
 
+    plan = None
     with generation_phase_budget(DRAFT_TIME_BUDGET, from_start=True), _draft_thinking():
+        if grade and kind != "drill":
+            plan = _make_blueprint(client, model, context=context, request=request, kind=kind, n=n_questions, minimum=minimum)
+        if plan:
+            prompt = prompt + "\n\n" + blueprint.instruction(plan)
         ws, used = _with_retry(order, lambda chosen: design(chosen, prompt), stage="1단계 · 초안 만들기", recover_busy=True)
     return _review_saved_draft(client, dict(mode="worksheet", draft=ws.model_dump(), used=used, requested_model=model, prompt=prompt,
         request=request, context=context, n_questions=n_questions, kind=kind,
-        task_type=task_type, subjects=subjects, attempt=0, phase="review", issues=[]), use_remaining_budget=True)
+        task_type=task_type, subjects=subjects, attempt=0, phase="review", issues=[],
+        blueprint=plan, min_figures=minimum, subject=subject), use_remaining_budget=True)
 
 
 def _review_saved_draft(client, checkpoint: dict, *, use_remaining_budget: bool = False) -> tuple[str, str]:
@@ -798,7 +847,7 @@ def _review_saved_draft(client, checkpoint: dict, *, use_remaining_budget: bool 
 
 def _review_saved_draft_in_budget(client, checkpoint: dict) -> tuple[str, str]:
     """초안 또는 마지막 수정본의 검토부터 이어간다. 수정 횟수와 미처리 지적도 유지한다."""
-    from . import activity, content_review, partial_repair, verify
+    from . import activity, blueprint, content_review, partial_repair, verify
 
     state = copy.deepcopy(checkpoint)
     mode, kind, n = state["mode"], state["kind"], state["n_questions"]
@@ -839,6 +888,8 @@ def _review_saved_draft_in_budget(client, checkpoint: dict) -> tuple[str, str]:
         notes = list(state.get('advisories', []))
         required = []
         for issue in issues:
+            if issue['category'] == 'figure' and state['attempt'] >= 1:
+                continue  # 설계도의 그림을 한 번 고쳐도 없으면 경고 없이 둔다 — 그림이 빠진 것은 오류가 아니다
             if issue['category'] in {'linkage', 'repetition'}:
                 note = format_issue(issue)
                 if note not in notes:
@@ -888,6 +939,11 @@ def _review_saved_draft_in_budget(client, checkpoint: dict) -> tuple[str, str]:
             state['preferred'] = reviewed_with
             if mode == "worksheet":
                 issues = content_review.structure_issues(ws, kind, n, task_type=state['task_type']) + issues
+            # 프로그램 그림·자료 검사와 설계도 그림 준수(예전 checkpoint에는 새 키가 없다)
+            issues = (content_review.program_issues(ws, state.get('subject', ''))
+                      + blueprint.compliance_issues(ws, state.get('blueprint') if mode == "worksheet" else None,
+                                                    state.get('min_figures', 0))
+                      + issues)
             issues, proven = verify.resolve_reading_issues(ws, issues)
             if proven:
                 diagnostics.emit('verification', verified_answers=len(proven))
@@ -1044,7 +1100,7 @@ HTML, CSS, 디자인은 만들지 않는다. 모양은 프로그램이 정한다
   선택형 answer는 정답 선택지의 번호만 ①~⑤로 쓴다(예: ②). O/X는 '(1) O (2) X'처럼 쓴다. 빈칸 채우기는 본문에 [[정답]]으로 표시한다.
 - 문항 번호·선택지 번호는 쓰지 않는다(프로그램이 붙인다).
 {"- 1~2학년이므로 문장을 아주 짧고 쉽게 쓰고, 한자어를 줄이고, 지시문은 '~해 보세요' 말투로 쓴다." if lower else "- 지시문은 '~하시오' 대신 '~해 보세요' 말투로 쓴다."}
-- 수·도형·측정·자료를 다루는 내용이면 이해를 돕는 diagram(도식)을 1~3개 넣는다 (묶음·배열·수직선·분수·시계·그래프·그림그래프·도형·각도·수 모형). 도식은 프로그램이 diagram_json대로 정확히 그린다.
+- 수·도형·측정·자료를 다루는 문항은 그림으로 확인하면 좋은 곳에 도식을 넣는다 (묶음·배열·수직선·분수·시계·그래프·그림그래프·도형·각도·수 모형). 아래에 설계도가 있으면 설계도의 그림 계획을 따른다. 도식은 프로그램이 diagram_json대로 정확히 그린다.
   묶음 그림의 item은 문제 상황에 맞는 이모지(예: 도토리 🌰, 축구공 ⚽)로 한다. 과목과 상관없이 장면이나 등장인물을 떠올리게 하면 좋은 곳 1~2군데에는 scene(그림 카드: 이모지 그림 + 짧은 이름)을 넣어 학습지를 친근하게 만든다.
   도식의 숫자는 문항·정답과 반드시 맞아야 한다. 도식이 정답을 그대로 보여 주면 안 되는 문항이라면 정답 부분을 hidden(수직선)·show_value:false(각도)·show_hands:false(시계)로 가린다. 도식의 body는 '축구공 상자 4개'처럼 그림 설명만 짧게 쓰고(질문 금지), answer·solution은 비운다. 한 문항만 보고 푸는 그림은 diagram 블록 대신 그 문항의 figure_json에 같은 형식으로 넣는다(프로그램이 그림을 문항 옆에 붙여 그린다). 여러 문항이 함께 보는 자료만 diagram 블록으로 두고 그 뒤에 short_answer 등 문항을 쓴다. figure_json이 있는 문항은 '위 그림' 대신 '다음 그림을 보고'처럼 쓴다.
   {_SUBJECT_FIGURE_RULE}
@@ -1075,7 +1131,7 @@ HTML, CSS, 디자인은 만들지 않는다. 모양은 프로그램이 정한다
         context=f"초등 {grade}학년 {subject}. 난이도: {diff_name} — {diff_rule}\n단원: {unit_name}\n"
                 f"{std_lines}\n{MIX_RULES.get(mix, '') if len(standards) > 1 else ''}\n"
                 f"{curriculum.limits(grade, subject, standards)}\n{fraction_rule(grade)}",
-        n_questions=n_questions, kind=kind)
+        n_questions=n_questions, kind=kind, grade=grade, subject=subject)
     data = _parse_json(raw)
     data = data.get("worksheet", data) if isinstance(data, dict) else data
     try:
@@ -1130,7 +1186,7 @@ HTML, CSS, 디자인은 만들지 않는다. 모양은 프로그램이 정한다
 - 학습 목표를 빠짐없이 다루고, 목표에 없는 내용으로 넓히지 않는다.
 - 모든 문항에 answer(정답)와 solution(해설 1~2문장)을 쓴다. 선택형은 정답 번호만 ①~⑤로(예: ②), O/X는 '(1) O (2) X'처럼. 빈칸은 본문에 [[정답]]으로.
 - 문항 번호·선택지 번호는 쓰지 않는다(프로그램이 붙인다). image 컴포넌트는 쓰지 않는다.
-- 수·도형·측정·자료를 다루는 내용이면 이해를 돕는 diagram(도식)을 1~3개 넣는다 (묶음·배열·수직선·분수·시계·그래프·그림그래프·도형·각도·수 모형). 도식은 프로그램이 diagram_json대로 정확히 그린다.
+- 수·도형·측정·자료를 다루는 문항은 그림으로 확인하면 좋은 곳에 도식을 넣는다 (묶음·배열·수직선·분수·시계·그래프·그림그래프·도형·각도·수 모형). 아래에 설계도가 있으면 설계도의 그림 계획을 따른다. 도식은 프로그램이 diagram_json대로 정확히 그린다.
   묶음 그림의 item은 문제 상황에 맞는 이모지(예: 도토리 🌰, 축구공 ⚽)로 한다. 과목과 상관없이 장면이나 등장인물을 떠올리게 하면 좋은 곳 1~2군데에는 scene(그림 카드: 이모지 그림 + 짧은 이름)을 넣어 학습지를 친근하게 만든다.
   도식의 숫자는 문항·정답과 반드시 맞아야 한다. 도식이 정답을 그대로 보여 주면 안 되는 문항이라면 정답 부분을 hidden(수직선)·show_value:false(각도)·show_hands:false(시계)로 가린다. 도식의 body는 '축구공 상자 4개'처럼 그림 설명만 짧게 쓰고(질문 금지), answer·solution은 비운다. 한 문항만 보고 푸는 그림은 diagram 블록 대신 그 문항의 figure_json에 같은 형식으로 넣는다(프로그램이 그림을 문항 옆에 붙여 그린다). 여러 문항이 함께 보는 자료만 diagram 블록으로 두고 그 뒤에 short_answer 등 문항을 쓴다. figure_json이 있는 문항은 '위 그림' 대신 '다음 그림을 보고'처럼 쓴다.
   {_SUBJECT_FIGURE_RULE}
@@ -1301,7 +1357,7 @@ HTML, CSS, 디자인은 만들지 않는다. 모양은 프로그램이 정한다
 - subject는 "{joined}{"" if separate else " 융합"}", unit은 {"다루는 내용을 짧게" if separate else "주제"}, title은 아이가 흥미를 가질 짧은 제목. goals는 {"빈 배열" if kind == "test" else "과목별로 1개씩"}.
 - 모든 문항에 answer와 solution을 쓴다. 선택형은 정답 번호만 ①~⑤로(예: ②), O/X는 '(1) O (2) X'처럼. 빈칸은 [[정답]].
 - 문항 번호·선택지 번호는 쓰지 않는다(프로그램이 붙인다).
-- 수·도형·측정·자료를 다루는 내용이면 이해를 돕는 diagram(도식)을 1~3개 넣는다 (묶음·배열·수직선·분수·시계·그래프·그림그래프·도형·각도·수 모형). 도식은 프로그램이 diagram_json대로 정확히 그린다.
+- 수·도형·측정·자료를 다루는 문항은 그림으로 확인하면 좋은 곳에 도식을 넣는다 (묶음·배열·수직선·분수·시계·그래프·그림그래프·도형·각도·수 모형). 아래에 설계도가 있으면 설계도의 그림 계획을 따른다. 도식은 프로그램이 diagram_json대로 정확히 그린다.
   묶음 그림의 item은 문제 상황에 맞는 이모지(예: 도토리 🌰, 축구공 ⚽)로 한다. 과목과 상관없이 장면이나 등장인물을 떠올리게 하면 좋은 곳 1~2군데에는 scene(그림 카드: 이모지 그림 + 짧은 이름)을 넣어 학습지를 친근하게 만든다.
   도식의 숫자는 문항·정답과 반드시 맞아야 한다. 도식이 정답을 그대로 보여 주면 안 되는 문항이라면 정답 부분을 hidden(수직선)·show_value:false(각도)·show_hands:false(시계)로 가린다. 도식의 body는 '축구공 상자 4개'처럼 그림 설명만 짧게 쓰고(질문 금지), answer·solution은 비운다. 한 문항만 보고 푸는 그림은 diagram 블록 대신 그 문항의 figure_json에 같은 형식으로 넣는다(프로그램이 그림을 문항 옆에 붙여 그린다). 여러 문항이 함께 보는 자료만 diagram 블록으로 두고 그 뒤에 short_answer 등 문항을 쓴다. figure_json이 있는 문항은 '위 그림' 대신 '다음 그림을 보고'처럼 쓴다.
   {_SUBJECT_FIGURE_RULE}
@@ -1333,7 +1389,7 @@ HTML, CSS, 디자인은 만들지 않는다. 모양은 프로그램이 정한다
                 f"{task_name}: {task_rule}\n"
                 + chr(10).join(curriculum.limits(grade, subj, picks[subj]) for subj in subjects)
                 + f"\n{fraction_rule(grade)}\n" + fusion.rule(task_type, subjects, kind),
-        n_questions=n_questions, kind=kind, plan_activity=False, force_context=not separate,
+        n_questions=n_questions, kind=kind, plan_activity=False, force_context=not separate, grade=grade, subject="융합",
         task_type=task_type, subjects=subjects)
     data = _parse_json(raw)
     data = data.get("worksheet", data) if isinstance(data, dict) else data

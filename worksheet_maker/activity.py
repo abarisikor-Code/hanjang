@@ -45,7 +45,7 @@ def response_schema() -> dict:
 
 
 def build_prompt(*, context: str, request: str, n_questions: int, kind: str = "standard",
-                 force_context: bool = False) -> str:
+                 force_context: bool = False, min_figures: int = 0) -> str:
     kind_rule = {
         "standard": "자료를 살펴보고 비교·선택한 뒤 결과물을 완성한다.",
         "test": "단원평가지다. 선택형 약 절반, 나머지는 단답형과 맨 끝 서술형 1~2개로 평가한다. 긴 역할극·개념 정리·별도 활동 안내는 넣지 않는다. 마지막은 자료에 근거한 해결안 판단이나 이유 설명이다.",
@@ -100,7 +100,7 @@ def build_prompt(*, context: str, request: str, n_questions: int, kind: str = "s
    figure_json: 그 문항 하나만 보고 푸는 그림(온도계 눈금 읽기, 지도에서 위치 찾기, 빈 말풍선 채우기 등)이 도움이 되면
    아래 '문항 그림 형식'의 JSON 문자열로 쓴다. 그림이 없으면 빈 문자열이다. 그림의 수·말은 자료·정답과 맞아야 하고,
    정답이 될 값·말은 show_reading:false·hide 등으로 가린다. 그림이 있는 문항은 '다음 그림을 보고'처럼 쓴다.
-5. 활동은 한 가지 배울 내용 안에서 이어지게 한다. 문항을 복잡하게 만들거나 학년 밖 개념으로 넓히지 않는다.
+{f"   figure_json 그림이 있는 문항은 최소 {min_figures}개다. 자료 읽기·측정·위치·순서·대화처럼 그림으로 보면 쉬워지는 문항에 붙인다." + chr(10) if min_figures else ""}5. 활동은 한 가지 배울 내용 안에서 이어지게 한다. 문항을 복잡하게 만들거나 학년 밖 개념으로 넓히지 않는다.
    저학년·기초는 한 문항에 짧은 행동 하나만 요구하고, 선택도 두 가지 중에서 고르는 정도로 한다.
    앞 문제의 오답이 뒤 문제로 번지지 않게 자료·조건은 다시 확인할 수 있게 둔다. 다른 문항의 정답은 알려주지 않는다.
    앞에서 구하게 한 합계·나머지·선택안을 뒤 문제 본문이나 선택지의 괄호에 그대로 적지 않는다. 뒤 문제에는 원자료만 다시 주거나 새로운 조건을 더한다.

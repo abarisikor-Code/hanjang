@@ -18,6 +18,10 @@ class GenerationPageTests(unittest.TestCase):
         self.network = patch_send(side_effect=AssertionError('실제 통신 금지'))
         self.send = self.network.start()
         self.addCleanup(self.network.stop)
+        # 화면 흐름만 본다. 설계도·그림 최소치는 test_blueprint_flow가 맡는다.
+        for name, value in (('_make_blueprint', None),):
+            p = patch.object(llm, name, return_value=value); p.start(); self.addCleanup(p.stop)
+        p = patch('worksheet_maker.blueprint.min_figures', return_value=0); p.start(); self.addCleanup(p.stop)
 
     def tearDown(self):
         self.assertEqual(self.send.call_count, 0)

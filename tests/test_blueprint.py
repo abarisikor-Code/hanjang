@@ -44,6 +44,10 @@ class SchemaAndParseTest(unittest.TestCase):
         questions, why = blueprint.parse({"questions": good}, 4, 2, kind="standard")
         self.assertEqual((len(questions), why), (4, []))
 
+    def test_short_worksheet_is_not_format_biased(self):
+        _, why = blueprint.parse({"questions": [q(), q()]}, 2, 0)
+        self.assertNotIn("형식 편중", why)
+
     def test_parse_drops_unknown_figure_kind(self):
         questions, why = blueprint.parse({"questions": [q(figure_kind="hologram")]}, 1, 1)
         self.assertEqual(questions[0]["figure_kind"], "")

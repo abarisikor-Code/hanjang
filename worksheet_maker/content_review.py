@@ -10,6 +10,19 @@ def question_count(ws: Worksheet) -> int:
     return sum(len(b.items) if b.type == "drill" else 1 for b in ws.blocks if b.type in QUESTION_TYPES)
 
 
+def program_issues(ws: Worksheet, subject: str) -> list[dict]:
+    """프로그램 검사(자료 없음·그림과 문항의 수 불일치·영어 답 노출)를 필수 검토 지적으로 바꾼다.
+    예전에는 선택 검토(review_worksheet)에서만 돌아 새 생성에서는 그림 불일치가 그대로 나갔다(2026-12 측정 E01)."""
+    from . import verify
+
+    fix = "그림·자료·문항·정답을 서로 맞게 함께 고친다."
+    found = [("material", n, note) for n, note in verify.missing_sources(ws)]
+    found += [("material", n, note) for n, note in verify.figure_issues(ws)]
+    if "영어" in subject:
+        found += [("leakage", n, note) for n, note in verify.answer_shown(ws)]
+    return [dict(category=cat, question=n, evidence=note, fix=fix) for cat, n, note in found]
+
+
 def structure_issues(ws: Worksheet, kind: str, n: int, *, task_type: str | None = None) -> list[dict]:
     problems = []
     if question_count(ws) != n:
