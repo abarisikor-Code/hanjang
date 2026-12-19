@@ -391,3 +391,44 @@ class TalkFigureCheckTests(unittest.TestCase):
         self.assertEqual(answer_shown(ws([{**q, 'figure': hidden}])), [])
         block = ws([{'type': 'diagram', 'body': '대화', 'diagram': self.TALK}, q])
         self.assertEqual([n for n, _ in answer_shown(block)], [1])
+
+
+class CountFigureIssueTests(unittest.TestCase):
+    """묶음·배열 그림의 수가 문항의 수와 맞는지 (2026-12 측정 E01: 동그라미 5개 옆에 '6은 2와 4')."""
+
+    def issues(self, blocks):
+        from worksheet_maker import verify
+        return verify.figure_issues(ws(blocks))
+
+    def test_groups_total_not_in_question_is_flagged(self):
+        found = self.issues([
+            {"type": "diagram", "diagram": {"kind": "groups", "groups": 5, "per_group": 1, "item": "circle"}},
+            {"type": "fill_blank", "body": "6은 2와 [[4]](으)로 가를 수 있어요.", "answer": "4"},
+        ])
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0][0], 1)
+        self.assertIn("그림의 수(5)", found[0][1])
+
+    def test_groups_matching_factors_or_answer_is_not_flagged(self):
+        self.assertEqual(self.issues([
+            {"type": "short_answer", "body": "사탕이 4개씩 3묶음 있어요. 모두 몇 개인가요?", "answer": "12개",
+             "figure": {"kind": "groups", "groups": 3, "per_group": 4}},
+        ]), [])
+        self.assertEqual(self.issues([
+            {"type": "short_answer", "body": "모두 몇 개인지 쓰세요.", "answer": "6",
+             "figure": {"kind": "groups", "groups": 2, "per_group": 3}},
+        ]), [])
+
+    def test_array_total_checked_in_question_figure(self):
+        found = self.issues([
+            {"type": "short_answer", "body": "의자가 모두 몇 개인가요?", "answer": "12개",
+             "figure": {"kind": "array", "rows": 3, "cols": 5}},
+        ])
+        self.assertEqual(len(found), 1)
+        self.assertIn("그림의 수(15)", found[0][1])
+
+    def test_figure_without_numbers_in_question_is_skipped(self):
+        self.assertEqual(self.issues([
+            {"type": "short_answer", "body": "묶음은 몇 개인지 세어 보세요.", "answer": "",
+             "figure": {"kind": "groups", "groups": 3, "per_group": 2}},
+        ]), [])

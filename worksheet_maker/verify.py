@@ -374,9 +374,13 @@ def answer_shown(ws: Worksheet) -> list[tuple[int, str]]:
     return found
 
 
+# 개수를 세는 그림: 전체 수 = 두 값의 곱 (묶음 수×묶음마다 개수, 줄×칸)
+_COUNT_FIGURES = {"groups": ("groups", "per_group"), "array": ("rows", "cols")}
+
+
 def figure_issues(ws: Worksheet) -> list[tuple[int, str]]:
     """그림·표·보기가 문항과 맞지 않는 경우: 빈 표를 보고 풀라는 문항, 수 모형이 계산 문제의 정답을 보여 주거나 엉뚱한 수를
-    보여 줌, 선택형 보기가 겹침."""
+    보여 줌, 묶음·배열 그림의 수가 문제의 어느 수와도 맞지 않음, 선택형 보기가 겹침."""
     from .render import _option_text
 
     found, num, last_fig, last_table = [], 0, None, None
@@ -406,6 +410,12 @@ def figure_issues(ws: Worksheet) -> list[tuple[int, str]]:
                 found.append((num, f"수 모형 그림이 정답({shown})을 그대로 보여 줘요"))
             elif shown not in numbers:
                 found.append((num, f"수 모형 그림의 수({shown})가 문항의 수와 맞지 않아요"))
+        if fig and fig.get("kind") in _COUNT_FIGURES:
+            a, c = (fig.get(k, 0) for k in _COUNT_FIGURES[fig["kind"]])
+            words = " ".join([text, *b.items, b.answer_text(), b.solution])
+            numbers = {int(x) for x in re.findall(r"\d+", words)}
+            if numbers and a * c not in numbers and not {a, c} <= numbers:
+                found.append((num, f"그림의 수({a * c})가 문제의 수와 맞지 않습니다."))
         if fig and fig.get("kind") in ("thermometer", "cylinder") and fig.get("show_reading"):
             raw = re.sub(r"[^\d/.\-\s]", "", b.answer_text()).strip()
             answer = number(raw.lstrip("-").strip() or "x")
