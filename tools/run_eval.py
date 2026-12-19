@@ -24,12 +24,13 @@ if str(ROOT) not in sys.path:
 
 from dotenv import dotenv_values  # noqa: E402
 
-from worksheet_maker import curriculum, fusion, kinds, llm, quality, render  # noqa: E402
+from worksheet_maker import curriculum, diagnostics, fusion, kinds, llm, quality, render  # noqa: E402
 from worksheet_maker.schema import Worksheet  # noqa: E402
 
 KEY_NAME = "GEMINI_API_KEY_AUDIT"
 SUMMARY_FIELDS = ["id", "grade", "subject", "kind", "status", "model_used", "fallback", "seconds", "questions", "with_figure",
-                  "figure_ratio", "question_types", "program_issues", "figure_mismatch", "empty_answers", "repeated_openings", "warnings"]
+                  "figure_ratio", "question_types", "program_issues", "figure_mismatch", "empty_answers", "repeated_openings", "warnings",
+                  "minimum_figures", "planned_figures"]
 RUBRIC_FIELDS = ["id", "정확성", "수준", "문항다양성", "그림문항일치", "완성도", "메모"]
 
 
@@ -91,11 +92,12 @@ def run_case(case: dict, *, api_key: str, model: str, generate=None) -> dict:
     llm.LAST_GENERATION_NOTES.set(())
     name, kwargs = _request(case, api_key, model)
     out = {"id": case["id"], "status": "ok", "model_used": "", "seconds": 0.0, "warnings": [], "notes": [],
-           "error": "", "worksheet": None, "report": None}
+           "error": "", "worksheet": None, "report": None, "diagnostics": []}
     started = time.perf_counter()
     result, stop = None, None
-    try:
-        with llm.generation_budget():
+    try:  # 진단 기록(개수·단계·모델만)을 함께 남겨 설계도가 그림을 몇 개 정했는지 본다
+        with diagnostics.capture("0") as report, llm.generation_budget():
+            out["diagnostics"] = report["events"]
             result = generate(name, kwargs)
     except llm.ReviewInterrupted as e:  # 앱의 '경고 표시와 함께 보관한 초안 바로 열기'와 같게 연다
         out["status"], out["error"] = "pending_review", str(e)
@@ -144,6 +146,10 @@ def _summary_row(case: dict, res: dict, requested_model: str) -> dict:
            "status": res["status"], "model_used": used, "seconds": res["seconds"],
            "fallback": "yes" if used and used != requested_model else "",  # 고른 모델 대신 다른 모델이 만듦
            "warnings": len(res["warnings"])}
+    plan = [e for e in res.get("diagnostics", []) if e.get("event") == "blueprint"]
+    if plan:  # 설계도를 다시 짠 경우 마지막 것
+        row["minimum_figures"] = plan[-1].get("minimum_figures", "")
+        row["planned_figures"] = plan[-1].get("planned_figures", "")
     row.update(res["report"] or {})
     return row
 
@@ -179,6 +185,7 @@ def main(argv: list[str] | None = None, *, api_key: str | None = None, generate=
     p.add_argument("--only", default="", help="쉼표로 구분한 id (예: E01,E04)")
     p.add_argument("--model", default=llm.GENERATION_MODELS[0])
     p.add_argument("--sleep", type=float, default=5.0, help="요청 사이 쉬는 초")
+    p.add_argument("--blueprint-model", default="", help="설계도 단계만 이 모델을 쓴다 (기본: --model과 같음)")
     args = p.parse_args(argv)
 
     key = _read_key() if api_key is None else api_key.strip()
@@ -204,6 +211,7 @@ def main(argv: list[str] | None = None, *, api_key: str | None = None, generate=
             _upsert(rubric, {"id": case["id"]})
         _write_csv(out_dir / "summary.csv", SUMMARY_FIELDS, rows)  # 중간에 멈춰도 결과가 남게 매번 쓴다
 
+    llm.BLUEPRINT_MODEL = args.blueprint_model or None
     try:
         for n, case in enumerate(cases):
             if n:
@@ -220,6 +228,7 @@ def main(argv: list[str] | None = None, *, api_key: str | None = None, generate=
             keep(case, res)
             print(f"  → {res['status']}, {res['seconds']}초", flush=True)
     finally:  # 예상하지 못한 오류로 멈춰도 결과표와 채점표는 남긴다
+        llm.BLUEPRINT_MODEL = None
         _write_csv(out_dir / "summary.csv", SUMMARY_FIELDS, rows)
         _write_csv(out_dir / "teacher_scores.csv", RUBRIC_FIELDS, rubric)
         print(f"결과: {out_dir} (표에 {len(rows)}개 / 이번 요청 {len(cases)}개)")

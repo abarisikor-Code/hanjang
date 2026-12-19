@@ -98,6 +98,32 @@ class RunEvalTest(unittest.TestCase):
         self.assertTrue(kw["candidates"]["수학"])
         self.assertEqual(kw["task_type"], "project")
 
+    def test_blueprint_model_flag_sets_override(self):
+        seen = []
+
+        def generate(name, kwargs):
+            seen.append(llm.BLUEPRINT_MODEL)
+            return _result()
+        with tempfile.TemporaryDirectory() as d:
+            code = self.mod.main(["--out", d, "--only", "E01", "--blueprint-model", "gemini-3.6-flash"],
+                                 api_key="k", sleep=lambda s: None, generate=generate)
+        self.assertEqual(code, 0)
+        self.assertEqual(seen, ["gemini-3.6-flash"])
+        self.assertIsNone(llm.BLUEPRINT_MODEL)
+
+    def test_planned_figures_from_diagnostics_reach_summary(self):
+        from worksheet_maker import diagnostics
+
+        def generate(name, kwargs):
+            diagnostics.emit('blueprint', planned_figures=3, minimum_figures=2, blueprint_failed=0)
+            return _result()
+        with tempfile.TemporaryDirectory() as d:
+            self.mod.main(["--out", d, "--only", "E01"], api_key="k", sleep=lambda s: None, generate=generate)
+            rows = _rows(Path(d) / "summary.csv")
+            saved = json.loads((Path(d) / "E01.json").read_text(encoding="utf-8"))
+        self.assertEqual((rows[0]["planned_figures"], rows[0]["minimum_figures"]), ("3", "2"))
+        self.assertTrue(any(e["event"] == "blueprint" for e in saved["diagnostics"]))
+
     def test_other_failure_is_recorded_and_run_continues(self):
         with tempfile.TemporaryDirectory() as d:
             code = self.mod.main(["--out", d, "--only", "E01,E02"], api_key="k", sleep=lambda s: None,
