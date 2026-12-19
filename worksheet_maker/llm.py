@@ -39,6 +39,7 @@ FALLBACK_REQUEST_TIMEOUT = 90
 GENERATION_TIME_BUDGET = 210
 DRAFT_TIME_BUDGET = 90
 BLUEPRINT_TIME_BUDGET = 30  # 설계도는 초안 예산 안에서 이만큼만 쓴다. 실패하면 설계도 없이 쓴다.
+BLUEPRINT_DRAFT_RESERVE = GENERATION_REQUEST_TIMEOUT + 15  # 설계도 뒤에도 초안 한 번(60초)과 대체 여유를 남긴다
 BLUEPRINT_MODEL: str | None = None  # 설계도 단계만 먼저 쓸 모델 (측정 도구의 --blueprint-model). None이면 고른 모델.
 REVIEW_TIME_BUDGET = 120
 GENERATION_MODELS = ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash"]
@@ -788,13 +789,20 @@ def _make_blueprint(client, model: str, *, context: str, request: str, kind: str
         (plan, why), _ = _with_retry([first], call, stage="1단계 · 설계도")
         return plan, why
 
+    remaining = _remaining_time()
+    limit = BLUEPRINT_TIME_BUDGET if remaining is None else min(BLUEPRINT_TIME_BUDGET, remaining - BLUEPRINT_DRAFT_RESERVE)
+    if limit < 3:  # 초안 시간이 모자라면 설계도를 건너뛴다(실패 기록 없음)
+        return None
     try:
-        with generation_phase_budget(BLUEPRINT_TIME_BUDGET):
+        with generation_phase_budget(limit):
             _notify("문항마다 확인할 내용과 그림을 먼저 설계하는 중…")
             plan, why = ask(base)
             if why:
                 retried = True
-                plan, _ = ask(base + "\n## 앞 설계도에서 고칠 점\n" + ", ".join(why) + " — 이 점을 채워 다시 설계한다.")
+                try:  # 다시 짠 설계도를 못 받으면 처음 설계도를 쓴다
+                    plan, _ = ask(base + "\n## 앞 설계도에서 고칠 점\n" + ", ".join(why) + " — 이 점을 채워 다시 설계한다.")
+                except AnalyzeError:
+                    pass
     except AnalyzeError:
         diagnostics.emit('blueprint', minimum_figures=minimum, blueprint_failed=1, blueprint_retried=int(retried))
         return None
@@ -872,6 +880,8 @@ def _review_saved_draft_in_budget(client, checkpoint: dict) -> tuple[str, str]:
             return data, ws
         ws = Worksheet.model_validate(data.get("worksheet", data))
         ws.kind = kind
+        for block in ws.blocks:  # 완성 뒤처리(strip_numbers)가 고칠 O/X 모양을 검사 전에 미리 고친다 — 활동 설계와 같게
+            verify.repair_ox(block)
         fixes = verify.check(ws, reduce=reduce_frac)
         if fixes:
             LAST_FIXES.set(list(dict.fromkeys([*LAST_FIXES.get(), *fixes])))

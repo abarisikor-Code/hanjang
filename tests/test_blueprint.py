@@ -90,6 +90,32 @@ class ComplianceTest(unittest.TestCase):
         ]), self.PLAN, 1)
         self.assertEqual(found, [])
 
+    def test_one_diagram_shared_by_following_questions_counts_for_each(self):
+        found = blueprint.compliance_issues(ws([
+            {"type": "diagram", "diagram": {"kind": "number_line", "start": 0, "end": 10, "step": 1}},
+            {"type": "short_answer", "body": "다음 수직선에서 3은 어디인가요?", "answer": "3"},
+            {"type": "text", "body": "같은 수직선을 보고 답하세요."},
+            {"type": "short_answer", "body": "5보다 2 큰 수는?", "answer": "7"},
+        ]), [q(figure_kind="number_line"), q(figure_kind="number_line")], 1)
+        self.assertEqual(found, [])
+
+    def test_shared_diagram_stops_at_a_new_section(self):
+        found = blueprint.compliance_issues(ws([
+            {"type": "diagram", "diagram": {"kind": "number_line", "start": 0, "end": 10, "step": 1}},
+            {"type": "short_answer", "body": "다음 수직선에서 3은 어디인가요?", "answer": "3"},
+            {"type": "section", "title": "새 활동"},
+            {"type": "short_answer", "body": "몇 시인가요?", "answer": "3시"},
+        ]), [q(figure_kind="number_line"), q(figure_kind="clock")], 1)
+        self.assertEqual([i["question"] for i in found], [2])
+
+    def test_shared_diagram_counts_toward_minimum_without_plan(self):
+        found = blueprint.compliance_issues(ws([
+            {"type": "diagram", "diagram": {"kind": "number_line", "start": 0, "end": 10, "step": 1}},
+            {"type": "short_answer", "body": "다음 수직선에서 3은 어디인가요?", "answer": "3"},
+            {"type": "short_answer", "body": "5보다 2 큰 수는?", "answer": "7"},
+        ]), None, 2)
+        self.assertEqual(found, [])
+
     def test_shortfall_without_plan(self):
         one = [{"type": "short_answer", "body": "몇 시인가요?", "answer": "3시", "figure": {"kind": "clock", "hour": 3, "minute": 0}},
                {"type": "short_answer", "body": "1 + 1 = ?", "answer": "2"}]

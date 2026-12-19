@@ -91,6 +91,32 @@ class BlueprintFlowTest(unittest.TestCase):
         self.assertIn("그림 문항 0/1", fake.prompt("blueprint", 1))
         self.assertIn("## 설계도", fake.prompt("worksheet"))
 
+    def test_failed_retry_keeps_first_plan(self):
+        empty = json.dumps({"questions": [plan_q(), plan_q(level="이유 설명")]})
+        fake = FakeAI(blueprint=[empty, "{}"], worksheet=[draft(ONE_FIGURE)], review=[REVIEW_OK])
+        run(fake)
+        self.assertEqual(fake.stages(), ["blueprint", "blueprint", "worksheet", "review"])
+        self.assertIn("## 설계도", fake.prompt("worksheet"))
+
+    def test_blueprint_leaves_draft_room_for_a_full_request_and_fallback(self):
+        left = []
+
+        class Timed(FakeAI):
+            def __call__(self, client, model, prompt, files, schema):
+                if self.stage(schema) == "blueprint":
+                    left.append(llm._remaining_time())
+                return super().__call__(client, model, prompt, files, schema)
+        fake = Timed(blueprint=[json.dumps({"questions": [plan_q(), plan_q("clock", "이유 설명")]})],
+                     worksheet=[draft(ONE_FIGURE)], review=[REVIEW_OK])
+        run(fake)
+        self.assertLessEqual(left[0], llm.DRAFT_TIME_BUDGET - llm.GENERATION_REQUEST_TIMEOUT - 15 + 0.5)
+
+    def test_blueprint_skipped_when_draft_time_is_short(self):
+        fake = FakeAI(worksheet=[draft(ONE_FIGURE)], review=[REVIEW_OK])
+        with patch.object(llm, "DRAFT_TIME_BUDGET", 70):
+            run(fake)
+        self.assertEqual(fake.stages(), ["worksheet", "review"])
+
     def test_drill_skips_blueprint(self):
         ws = Worksheet.model_validate({"title": "연습", "blocks": [{"type": "drill", "items": ["1 + 1 = [[2]]", "2 + 2 = [[4]]"]}]})
         fake = FakeAI(worksheet=[ws.model_dump_json()], review=[REVIEW_OK])
@@ -113,6 +139,16 @@ class BlueprintFlowTest(unittest.TestCase):
                       worksheet=[draft(blocks)], review=[REVIEW_OK, REVIEW_OK], repair=[NO_EDIT])
         run(fake)
         self.assertIn("그림의 수(5)", fake.prompt("repair"))
+
+    def test_ox_statements_in_body_are_repaired_before_program_checks(self):
+        blocks = [{"type": "ox", "title": "", "body": "맞으면 O, 틀리면 X 하세요.\n(1) 겨울은 춥다.\n(2) 여름은 춥다.",
+                   "items": [], "answer": "(1) O (2) X"},
+                  {"type": "short_answer", "body": "가장 더운 계절은?", "answer": "여름"}]
+        fake = FakeAI(blueprint=[json.dumps({"questions": [plan_q(), plan_q()]})],
+                      worksheet=[draft(blocks)], review=[REVIEW_OK])
+        out = run(fake, subject="국어")
+        self.assertEqual(fake.stages(), ["blueprint", "worksheet", "review"])
+        self.assertEqual(out["blocks"][1]["items"], ["(1) 겨울은 춥다.", "(2) 여름은 춥다."])
 
     def test_old_checkpoint_without_blueprint_resumes(self):
         ws = Worksheet.model_validate({"title": "확인", "kind": "test", "blocks": [

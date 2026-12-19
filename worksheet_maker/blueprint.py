@@ -100,6 +100,18 @@ def instruction(plan: list[dict]) -> str:
     return "\n".join(lines)
 
 
+def _figured(ws: Worksheet, index: int) -> bool:
+    """문항에 그림이 있는지. 한 도식을 뒤따르는 여러 문항이 함께 보면(사이에 문항·설명 글만) 모두 그림 있음."""
+    if has_figure(ws, index):
+        return True
+    for block in reversed(ws.blocks[:index]):
+        if block.type == "diagram":
+            return bool(block.diagram)
+        if block.type not in QUESTION_TYPES and block.type != "text":
+            return False
+    return False
+
+
 def compliance_issues(ws: Worksheet, plan: list[dict] | None, minimum: int) -> list[dict]:
     """설계도대로 그림이 들어갔는지. 종류는 강요하지 않는다(다른 그림이라도 붙어 있으면 된다)."""
     q_index = [i for i, b in enumerate(ws.blocks) if b.type in QUESTION_TYPES]
@@ -107,11 +119,11 @@ def compliance_issues(ws: Worksheet, plan: list[dict] | None, minimum: int) -> l
     if plan:
         found = []
         for number, (step, index) in enumerate(zip(plan, q_index), 1):
-            if step.get("figure_kind") and not has_figure(ws, index):
+            if step.get("figure_kind") and not _figured(ws, index):
                 found.append(dict(category="figure", question=number,
                                   evidence=f"설계도에서 {step['figure_kind']} 그림을 정했는데 그림이 없습니다.", fix=fix))
         return found
-    have = sum(has_figure(ws, i) for i in q_index)
+    have = sum(_figured(ws, i) for i in q_index)
     if have < minimum:
         return [dict(category="figure", question=0,
                      evidence=f"그림이 붙은 문항이 {have}개로 최소 {minimum}개보다 적습니다.",
