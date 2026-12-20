@@ -18,6 +18,7 @@ from pydantic import ValidationError
 from . import theme as theme_mod
 from . import curriculum
 from . import diagnostics
+from . import exemplars
 from . import kinds as kinds_mod
 from .schema import BLOCK_TYPES, QUESTION_TYPES, Worksheet, component_guide, response_schema
 from .theme import Theme
@@ -571,6 +572,19 @@ _SUBJECT_FIGURE_RULE = ("과학 측정·실험이면 thermometer(온도계)·cyl
                         "(빈 말풍선에 알맞은 말 쓰기는 dialogue·comic의 hide). 그림 안의 영어 글이 정답 낱말을 보여 주지 않게 한다.")
 
 
+def _figure_rule(kind: str = "standard") -> str:
+    """그림·도식 작성 규칙. 반복 연습(drill)에는 그림 안내를 넣지 않는다."""
+    if kind == "drill":
+        return ""
+    return (
+        "- 풀이에 실제로 쓰이는 문항에만 그림(도식)을 넣는다. 아래에 설계도가 있으면 설계도의 그림 계획을 따른다. "
+        "이름표 단 카드 하나씩 늘어놓는 장식용 scene은 넣지 않는다.\n"
+        "  도식의 수·이름은 문항·정답과 반드시 맞추고, 정답을 그대로 보여 주면 안 되는 값은 hidden·show_value:false·show_hands:false 등으로 가린다. "
+        "한 문항만 보는 그림은 그 문항의 figure_json에('다음 그림을 보고'처럼 지칭), 여러 문항이 함께 보는 자료만 diagram 블록에 넣는다(body는 짧은 설명만, answer·solution 비움).\n"
+        f"  {_SUBJECT_FIGURE_RULE}"
+    )
+
+
 def _attach_figures(ws: Worksheet) -> Worksheet:
     """한 문항만 보는 도식을 그 문항 안 그림(figure)으로 옮긴다. 도식 바로 뒤 문항이 그림을 가리키고,
     그다음 문항은 그림을 가리키지 않을 때만 옮긴다(여러 문항이 함께 보는 자료는 도식 블록으로 둔다).
@@ -1111,10 +1125,7 @@ HTML, CSS, 디자인은 만들지 않는다. 모양은 프로그램이 정한다
   선택형 answer는 정답 선택지의 번호만 ①~⑤로 쓴다(예: ②). O/X는 '(1) O (2) X'처럼 쓴다. 빈칸 채우기는 본문에 [[정답]]으로 표시한다.
 - 문항 번호·선택지 번호는 쓰지 않는다(프로그램이 붙인다).
 {"- 1~2학년이므로 문장을 아주 짧고 쉽게 쓰고, 한자어를 줄이고, 지시문은 '~해 보세요' 말투로 쓴다." if lower else "- 지시문은 '~하시오' 대신 '~해 보세요' 말투로 쓴다."}
-- 수·도형·측정·자료를 다루는 문항은 그림으로 확인하면 좋은 곳에 도식을 넣는다 (묶음·배열·수직선·분수·시계·그래프·그림그래프·도형·각도·수 모형). 아래에 설계도가 있으면 설계도의 그림 계획을 따른다. 도식은 프로그램이 diagram_json대로 정확히 그린다.
-  묶음 그림의 item은 문제 상황에 맞는 이모지(예: 도토리 🌰, 축구공 ⚽)로 한다. 과목과 상관없이 장면이나 등장인물을 떠올리게 하면 좋은 곳 1~2군데에는 scene(그림 카드: 이모지 그림 + 짧은 이름)을 넣어 학습지를 친근하게 만든다.
-  도식의 숫자는 문항·정답과 반드시 맞아야 한다. 도식이 정답을 그대로 보여 주면 안 되는 문항이라면 정답 부분을 hidden(수직선)·show_value:false(각도)·show_hands:false(시계)로 가린다. 도식의 body는 '축구공 상자 4개'처럼 그림 설명만 짧게 쓰고(질문 금지), answer·solution은 비운다. 한 문항만 보고 푸는 그림은 diagram 블록 대신 그 문항의 figure_json에 같은 형식으로 넣는다(프로그램이 그림을 문항 옆에 붙여 그린다). 여러 문항이 함께 보는 자료만 diagram 블록으로 두고 그 뒤에 short_answer 등 문항을 쓴다. figure_json이 있는 문항은 '위 그림' 대신 '다음 그림을 보고'처럼 쓴다.
-  {_SUBJECT_FIGURE_RULE}
+{_figure_rule(kind)}
 - image 컴포넌트는 쓰지 않는다.
 - 문항이 '위 대화·글·표·그림·수직선'을 가리키면 그 자료(reading·text·table·diagram)를 반드시 문항 앞에 넣는다. 정답이 문제 글에 드러나지 않게 한다(영어 첫 글자·철자·낱말을 묻는 문제에 그 영어 단어를 쓰지 않는다 — '강아지'처럼 한국어 뜻이나 그림으로 묻고, 그 앞 그림 카드 labels도 한국어로 쓴다).
 
@@ -1131,9 +1142,10 @@ HTML, CSS, 디자인은 만들지 않는다. 모양은 프로그램이 정한다
 - 영어는 지시문을 한국어로 쓰고, 영어 문장은 그 학년 수준의 쉽고 짧은 문장만 쓴다.
 {f"{chr(10)}## 추가 요청{chr(10)}{extra.strip()}" if extra.strip() else ""}
 {_interest_rule(extra, kind)}
+{exemplars.for_prompt(kind)}
 
 ## 컴포넌트 목록
-{component_guide()}
+{component_guide(kind)}
 """
     from google import genai
 
@@ -1192,25 +1204,21 @@ HTML, CSS, 디자인은 만들지 않는다. 모양은 프로그램이 정한다
 
 ## 만들 학습지
 - 대상: {level_label}. 난이도: {diff_name} — {diff_rule}
-- 문항 수: 꼭 {n_questions}개 (선생님이 정한 수 — 번호가 붙는 문항 구성요소의 개수). 단답형·선택형·빈칸 채우기·O/X·서술형을 학습 목표에 맞게 섞는다.
-- 순서: section(소제목)으로 도입·전개·정리를 나누고, concept(핵심 개념)·reading(읽기 자료)·activity(활동)를 필요한 만큼 넣은 뒤 문항, 마지막에 reflection(스스로 점검).
-- 학습 목표를 빠짐없이 다루고, 목표에 없는 내용으로 넓히지 않는다.
+- 학습 목표를 빠짐없이 다루고, 목표에 없는 내용으로 넓히지 않는다. 단답형·선택형·빈칸 채우기·O/X·서술형을 내용에 맞게 섞는다.
+{kinds_mod.rule("standard", n_questions)}
 - 모든 문항에 answer(정답)와 solution(해설 1~2문장)을 쓴다. 선택형은 정답 번호만 ①~⑤로(예: ②), O/X는 '(1) O (2) X'처럼. 빈칸은 본문에 [[정답]]으로.
 - 문항 번호·선택지 번호는 쓰지 않는다(프로그램이 붙인다). image 컴포넌트는 쓰지 않는다.
-- 수·도형·측정·자료를 다루는 문항은 그림으로 확인하면 좋은 곳에 도식을 넣는다 (묶음·배열·수직선·분수·시계·그래프·그림그래프·도형·각도·수 모형). 아래에 설계도가 있으면 설계도의 그림 계획을 따른다. 도식은 프로그램이 diagram_json대로 정확히 그린다.
-  묶음 그림의 item은 문제 상황에 맞는 이모지(예: 도토리 🌰, 축구공 ⚽)로 한다. 과목과 상관없이 장면이나 등장인물을 떠올리게 하면 좋은 곳 1~2군데에는 scene(그림 카드: 이모지 그림 + 짧은 이름)을 넣어 학습지를 친근하게 만든다.
-  도식의 숫자는 문항·정답과 반드시 맞아야 한다. 도식이 정답을 그대로 보여 주면 안 되는 문항이라면 정답 부분을 hidden(수직선)·show_value:false(각도)·show_hands:false(시계)로 가린다. 도식의 body는 '축구공 상자 4개'처럼 그림 설명만 짧게 쓰고(질문 금지), answer·solution은 비운다. 한 문항만 보고 푸는 그림은 diagram 블록 대신 그 문항의 figure_json에 같은 형식으로 넣는다(프로그램이 그림을 문항 옆에 붙여 그린다). 여러 문항이 함께 보는 자료만 diagram 블록으로 두고 그 뒤에 short_answer 등 문항을 쓴다. figure_json이 있는 문항은 '위 그림' 대신 '다음 그림을 보고'처럼 쓴다.
-  {_SUBJECT_FIGURE_RULE}
+{_figure_rule("standard")}
 
 ## 정확성 규칙
 - 확실하지 않은 사실, 연도, 수치, 인물 정보는 쓰지 않는다. 계산 문항은 정답을 한 번 더 확인한다.
 - 특정 교과서 문장을 그대로 베끼지 않고 새로 쓴다.
 {f"{chr(10)}## 추가 요청{chr(10)}{extra.strip()}" if extra.strip() else ""}
 {_interest_rule(chr(10).join([title, unit, *goals, extra]), "standard")}
-{kinds_mod.rule("standard", n_questions)}
+{exemplars.for_prompt("standard")}
 
 ## 컴포넌트 목록
-{component_guide()}
+{component_guide("standard")}
 """
     from google import genai
 
@@ -1368,10 +1376,7 @@ HTML, CSS, 디자인은 만들지 않는다. 모양은 프로그램이 정한다
 - subject는 "{joined}{"" if separate else " 융합"}", unit은 {"다루는 내용을 짧게" if separate else "주제"}, title은 아이가 흥미를 가질 짧은 제목. goals는 {"빈 배열" if kind == "test" else "과목별로 1개씩"}.
 - 모든 문항에 answer와 solution을 쓴다. 선택형은 정답 번호만 ①~⑤로(예: ②), O/X는 '(1) O (2) X'처럼. 빈칸은 [[정답]].
 - 문항 번호·선택지 번호는 쓰지 않는다(프로그램이 붙인다).
-- 수·도형·측정·자료를 다루는 문항은 그림으로 확인하면 좋은 곳에 도식을 넣는다 (묶음·배열·수직선·분수·시계·그래프·그림그래프·도형·각도·수 모형). 아래에 설계도가 있으면 설계도의 그림 계획을 따른다. 도식은 프로그램이 diagram_json대로 정확히 그린다.
-  묶음 그림의 item은 문제 상황에 맞는 이모지(예: 도토리 🌰, 축구공 ⚽)로 한다. 과목과 상관없이 장면이나 등장인물을 떠올리게 하면 좋은 곳 1~2군데에는 scene(그림 카드: 이모지 그림 + 짧은 이름)을 넣어 학습지를 친근하게 만든다.
-  도식의 숫자는 문항·정답과 반드시 맞아야 한다. 도식이 정답을 그대로 보여 주면 안 되는 문항이라면 정답 부분을 hidden(수직선)·show_value:false(각도)·show_hands:false(시계)로 가린다. 도식의 body는 '축구공 상자 4개'처럼 그림 설명만 짧게 쓰고(질문 금지), answer·solution은 비운다. 한 문항만 보고 푸는 그림은 diagram 블록 대신 그 문항의 figure_json에 같은 형식으로 넣는다(프로그램이 그림을 문항 옆에 붙여 그린다). 여러 문항이 함께 보는 자료만 diagram 블록으로 두고 그 뒤에 short_answer 등 문항을 쓴다. figure_json이 있는 문항은 '위 그림' 대신 '다음 그림을 보고'처럼 쓴다.
-  {_SUBJECT_FIGURE_RULE}
+{_figure_rule(kind if separate else "inquiry")}
 - image 컴포넌트는 쓰지 않는다.
 - 문항이 '위 대화·글·표·그림·수직선'을 가리키면 그 자료(reading·text·table·diagram)를 반드시 문항 앞에 넣는다. 정답이 문제 글에 드러나지 않게 한다(영어 첫 글자·철자·낱말을 묻는 문제에 그 영어 단어를 쓰지 않는다 — '강아지'처럼 한국어 뜻이나 그림으로 묻고, 그 앞 그림 카드 labels도 한국어로 쓴다).
 - 지시문은 '~해 보세요' 말투로 쓴다.
@@ -1387,9 +1392,10 @@ HTML, CSS, 디자인은 만들지 않는다. 모양은 프로그램이 정한다
   다룰 수학 성취기준을 직접 고르지 않았다면 위 후보 중 실제로 쓴 성취기준의 범위를 따른다.
 {f"{chr(10)}## 추가 요청{chr(10)}{extra.strip()}" if extra.strip() else ""}
 {_interest_rule(chr(10).join([theme, extra]), "standard")}
+{exemplars.for_prompt(kind) if separate else ""}
 
 ## 컴포넌트 목록
-{component_guide()}
+{component_guide(kind if separate else "inquiry")}
 """
     from google import genai
 

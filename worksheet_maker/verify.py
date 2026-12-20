@@ -226,8 +226,10 @@ def repair_ox(b) -> bool:
         elif not b.title.strip():
             b.title = body  # 진술문은 따로 있고 본문은 지시문·안내 — 화면에 보이는 지시문 자리로
         b.body = ""
-    if len(b.items) == 1 and re.fullmatch(r"\s*[OX○×]\s*", b.answer):  # 진술문 하나에 정답 'O' → '(1) O'
-        b.answer = f"(1) {'O' if b.answer.strip() in ('O', '○') else 'X'}"
+    if len(b.items) == 1:
+        m = re.fullmatch(r"\s*(?:\(\d{1,2}\)\s*)?([OX○×])\s*", b.answer)
+        if m:  # 진술문 하나에 정답 'O' 또는 '(2) X' → '(1) O' / '(1) X'
+            b.answer = f"(1) {'O' if m.group(1) in ('O', '○') else 'X'}"
     return (b.title, b.body, b.items, b.answer) != before
 
 
@@ -353,14 +355,29 @@ def answer_shown(ws: Worksheet) -> list[tuple[int, str]]:
         if hit:
             found.append((num, f"정답 '{hit}'가 그림 카드 이름표에 그대로 적혀 있어요"))
             continue
-        if b.type == "drill":  # 'apple → [[a]]pple'처럼 같은 줄에 그 낱말을 다 보여 주고 철자를 묻는 연습 문제
+        if b.type == "drill":  # 같은 줄에 영어 낱말·글자 정답을 다 보여 주는 연습 문제
+            letter_hit = None
             for it in b.items:
+                rest_all = re.sub(r"\[\[.*?\]\]", " ", it)
+                flags = 0 if re.search(r"대문자|소문자", f"{b.title} {rest_all}") else re.I
+                letter_q = bool(re.search(r"글자|알파벳|소리|철자|스펠", f"{b.title} {rest_all}"))
                 for m in re.finditer(r"([A-Za-z]*)\[\[([A-Za-z]{1,20})\]\]([A-Za-z]*)", it):
-                    w, rest = "".join(m.groups()), it[:m.start()] + " " + it[m.end():]
+                    w, a = "".join(m.groups()), m.group(2)
+                    rest = it[:m.start()] + " " + it[m.end():]
                     if (m.group(1) or m.group(3)) and re.search(rf"(?<![A-Za-z]){re.escape(w)}(?![A-Za-z])", rest, re.I):
                         hit = w
+                    elif not (m.group(1) or m.group(3)):
+                        if len(a) >= 2 and re.search(rf"(?<![A-Za-z]){re.escape(a)}(?![A-Za-z])", rest, flags):
+                            hit = a
+                        elif letter_q and len(a) <= 3:
+                            word = rf"(?<![A-Za-z]){re.escape(a)}[A-Za-z]+"
+                            letter = rf"(?<![A-Za-z]){re.escape(a)}(?![A-Za-z])"
+                            if re.search(word, rest, flags) or re.search(letter, rest, flags):
+                                letter_hit = letter_hit or a
             if hit:
                 found.append((num, f"연습 문제에 '{hit}' 낱말을 다 보여 주고 철자를 물어요"))
+            elif letter_hit:
+                found.append((num, f"정답 '{letter_hit}'가 연습 문제 속 영어 단어에 그대로 보여요"))
             continue
         answers = re.findall(r"\[\[([A-Za-z]{1,3})\]\]", b.body) if b.type == "fill_blank" else [b.answer.strip()]
         body = re.sub(r"\[\[.*?\]\]", " ", b.body)

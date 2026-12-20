@@ -208,16 +208,33 @@ def block_schema() -> dict:
     return response_schema()["properties"]["blocks"]["items"]
 
 
-def component_guide() -> str:
-    """AI 프롬프트와 앱 도움말에 넣는 컴포넌트 설명표 (도식 형식 포함)."""
+def component_guide(kind: str | None = None) -> str:
+    """AI 프롬프트와 앱 도움말에 넣는 컴포넌트 설명표 (도식 형식 포함).
+
+    kind를 주면 그 유형에서 쓰지 않는 구성요소를 빼서 프롬프트를 간결하게 유지한다.
+    """
+    if kind == "drill":
+        allowed = ("concept", "drill")
+    elif kind == "test":
+        allowed = ("reading", "table", "short_answer", "essay", "multiple_choice", "fill_blank", "ox", "diagram")
+    elif kind in ("standard", "inquiry"):
+        allowed = tuple(k for k in BLOCK_TYPES if k not in ("image", "cornell", "bingo", "drill"))
+    else:
+        allowed = tuple(BLOCK_TYPES)
+
     lines = "\n".join(
-        f"- {key} ({name}): {desc}. 사용 필드: {fields}"
-        for key, (name, desc, fields) in BLOCK_TYPES.items()
+        f"- {key} ({BLOCK_TYPES[key][0]}): {BLOCK_TYPES[key][1]}. 사용 필드: {BLOCK_TYPES[key][2]}"
+        for key in allowed
     )
-    return (
+    out = (
         lines
         + "\n\n### 수와 식 쓰기\n- 분수는 2/6처럼, 대분수는 '1 2/3'처럼 쓴다. LaTeX(\\frac, $…$)는 쓰지 않는다. "
         "곱셈·나눗셈은 ×, ÷ 기호로 쓴다. 날짜는 '3월 1일'처럼 쓴다(3/1은 분수로 보인다)."
+    )
+    if kind == "drill":
+        return out
+    return (
+        out
         + "\n\n### 문항 안 그림 (figure_json)\n- 문항 하나만 보고 푸는 그림은 그 문항의 figure_json에 diagram_json과 같은 형식으로 쓴다. "
         "여러 문항이 함께 보는 그림은 diagram 블록으로 쓴다. 그림이 없는 문항과 문항이 아닌 블록은 빈 문자열."
         + "\n\n### diagram_json 형식 (kind와 아래 값들. 예: {\"kind\": \"groups\", \"groups\": 16, \"per_group\": 4})\n"

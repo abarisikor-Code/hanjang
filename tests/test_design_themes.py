@@ -91,6 +91,13 @@ class DesignThemeTests(unittest.TestCase):
         self.assertIn('class="sheet illustrated"', html)
         self.assertIn("art-forest", html)
 
+    def test_build_portable_includes_all_active_themes(self):
+        from tools import build_portable
+        for name in ACTIVE_PRESETS:
+            if name != "기본":
+                self.assertIn(name, build_portable.PRESET_THEMES)
+        self.assertIn("시험지형", build_portable.PRESET_THEMES)
+
 
 if __name__ == "__main__":
     unittest.main()

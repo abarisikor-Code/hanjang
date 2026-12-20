@@ -163,6 +163,7 @@
   새 의미 구조는 `worksheet_maker/activity.py`에 모으며 HTML·CSS·외부 그림은 만들지 않는다.
   `understand_request.extra`는 관심사와 원하는 활동을 축약해 버리지 않고 보존한다.
   외부 호출 없는 전달 검사는 `python -m unittest discover -s tests -v`. 실제 생성 품질 검사는 별도로 여러 학년의 문항·정답을 읽는다.
+- `worksheet_maker/exemplars.py` · `data/exemplars/<유형>.json` — 새 생성 4유형(`standard`·`test`·`drill`은 Worksheet JSON, `inquiry`는 activity JSON)의 짧은 모범 구성 예시. `exemplars.for_prompt(kind)`가 빈 기본값을 뺀 참고 JSON(`figure`→`figure_json`)을 생성 프롬프트에 넣는다(융합은 `separate`일 때만). `llm._figure_rule(kind)`와 `schema.component_guide(kind)`로 중복·모순 규칙(장식 `scene` 권유)과 `drill`의 불필요한 도식 목록을 정리했다.
 - `worksheet_maker/diagrams.py` — 도식(diagram 블록). AI는 `diagram_json`(문자열)으로 설계도만 주고 `Block`이 dict로 바꿔
   `normalize`로 범위를 바로잡는다. `render_svg`가 흑백 SVG를 그린다(글자는 escape). 새 도식은 `KINDS`·`_draw_<kind>` 추가.
 - Gemini 그림 모델은 쓰지 않는다(무료 키 한도 0, 결제 키 사용자 없음).

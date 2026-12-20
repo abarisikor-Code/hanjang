@@ -135,5 +135,5 @@ def compliance_issues(ws: Worksheet, plan: list[dict] | None, minimum: int) -> l
     if have < minimum:
         return [dict(category="figure", question=0,
                      evidence=f"그림이 붙은 문항이 {have}개로 최소 {minimum}개보다 적습니다.",
-                     fix="그림으로 보면 쉬워지는 문항을 골라 figure_json 그림을 넣고, 수를 문항·정답과 맞춘다.")]
+                     fix="그림으로 보면 쉬워지는 문항을 골라 풀이에 실제로 쓰이는 figure_json 그림(측정·순환·지도·대화·만화·그래프 등)을 넣고 수를 문항·정답과 맞춘다. 이름표 카드 1개씩 놓는 장식용 scene은 넣지 않는다.")]
     return []

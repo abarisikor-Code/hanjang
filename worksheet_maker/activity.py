@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import diagrams
+from . import diagrams, exemplars
 from .schema import Block, Worksheet
 
 
@@ -114,7 +114,7 @@ def build_prompt(*, context: str, request: str, n_questions: int, kind: str = "s
 
 출력 전에 검사한다: 관심사 이름만 다른 계산 반복인가? 마지막 문제를 풀면 목적을 실제로 달성하는가?
 앞의 조건을 못 지켰으면 스스로 고친 설계만 제출한다. HTML·CSS·장황한 개념 정리는 만들지 않는다. 그림은 figure_json 설계도로만 쓴다.
-
+{exemplars.for_prompt("inquiry") if kind == "inquiry" else ""}
 ## 문항 그림 형식 (figure_json, 예: {{"kind": "thermometer", "value": 25, "show_reading": false}})
 {diagrams.guide()}
 """

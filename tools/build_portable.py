@@ -18,7 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DIST = ROOT / "dist"
 OUT = DIST / "한장"
-PRESET_THEMES = ["교과서형", "활동지형", "시험지형", "저학년 놀이형", "노트형"]
+PRESET_THEMES = ["따뜻한 교실", "시원한 스트라이프", "교과서형", "활동지형", "시험지형", "저학년 놀이형", "노트형"]
 
 # 한국어 윈도우의 명령 창은 실행 파일을 CP949로 읽는다. UTF-8(+chcp 65001)로 쓰면 한글 줄에서 명령이 어긋나 잘린다(실측).
 LAUNCHER = r"""@echo off
