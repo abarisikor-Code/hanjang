@@ -305,7 +305,9 @@ document.addEventListener("DOMContentLoaded", function () {  // 아래 hanjang-d
       if (!qs.length) return;
       var left = PAGE - sum(page) - (n === 0 ? start : 0);
       var last = n === pages.length - 1;
-      var room = Math.min(left / qs.length, (last ? 25 : 45) * pxmm) / pxmm;  // mm, 마지막 쪽은 조금만
+      var cardLike = document.body.classList.contains("st-modern") || document.body.classList.contains("st-classroom");
+      var cap = cardLike ? (last ? 10 : 16) : (last ? 22 : 38);
+      var room = Math.min(left / qs.length, cap * pxmm) / pxmm;  // mm, 마지막 쪽은 조금만
       if (room < 2) return;
       qs.forEach(function (k) {
         var base = parseFloat(getComputedStyle(items[k]).paddingBottom) || 0;

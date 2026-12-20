@@ -1,5 +1,5 @@
 {% macro lines(n) %}{% for _ in range(n) %}<div class="line"></div>{% endfor %}{% endmacro %}
-{% macro q_head(num, body, blanks=False, pts=0, fig=None) %}
+{% macro q_head(num, body, blanks=True, pts=0, fig=None) %}
   <div class="q-head"><span class="q-num">{{ num }}</span><div class="q-text">{% if fig and fig.kind in SIDE_KINDS %}<div class="q-fig side">{{ fig|svg }}</div>{% endif %}{{ body|paras(blanks) }}{% if fig and fig.kind not in SIDE_KINDS %}<div class="q-fig below">{{ fig|svg }}</div>{% endif %}</div>{% if pts %}<span class="q-pts">[{{ pts }}점]</span>{% endif %}</div>
 {% endmacro %}
 

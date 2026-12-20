@@ -3,6 +3,8 @@
 forms/*.json
 # 직접 저장한 모양은 올리지 않고 기본 제공 모양만 올린다
 themes/*.json
+!themes/따뜻한 교실.json
+!themes/시원한 스트라이프.json
 !themes/교과서형.json
 !themes/활동지형.json
 !themes/시험지형.json

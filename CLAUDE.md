@@ -8,7 +8,7 @@
 - 디자인 규칙은 `worksheet_maker/templates/worksheet.css` 한 곳에 둔다. 값은 CSS 변수(학년 `--base` 등 — 초등 1~2 lower / 3~4 elementary / 5~6 upper, 예전 middle·high는 upper로, 테마 `--b1~4` 등),
   모양 차이는 `<body>`의 `hd-* sec-* qn-* tag-*` 클래스로만 만든다.
 - 번호(문항 1, 2… / 활동 1, 2… / 선택지 ①②…)는 `render.py`가 붙인다. AI 출력의 번호는 지운다.
-- 흑백 레이저·갱지 인쇄 기준: 넓은 회색 면을 피하고 선으로 구분한다. (`shade: light`는 선택 사항)
+- 컬러 위주 + 흑백 프린터 호환 기준: 5단계부터 컬러 팔레트(`palette`: 과목 자동/7색/흑백)와 3종 꾸밈(`style`: `modern` 교과서 모던 기본 · `classroom` 따뜻한 교실 · `stripe` 시원한 스트라이프, 예전 단색 틀 `classic` 보존)을 쓴다. 바탕 색조는 아주 연하게 두어 흑백 레이저로 인쇄해도 넓은 회색 면 없이 선명하게 읽히도록 한다.
 - 사용자·AI 입력은 전부 Jinja 자동 이스케이프를 거친다. `**굵게**`와 `[[빈칸]]` 외의 마크업은 허용하지 않는다.
   그래서 미리보기를 `st.iframe`에 넣어도 안전하다. 이 전제를 깨는 변경(`|safe` 남용 등)을 하지 않는다.
 
@@ -52,7 +52,7 @@
   `KINDS`·기존 render/CSS·저장 형식에는 note/game을 남겨 예전 HTML을 계속 읽는다. 새 생성 요청의 note→standard, game→drill은 `for_generation`으로 바꾼다.
   `rule`은 유형별 구성 지시다. drill은 묶음 items 한 줄이 한 문제이며 입력한 문항 수 그대로 만든다(예전의 두 배/최소16개 확대 없음).
   새 만들기는 네 가지 문제 구성 방식을 보여 준다. 완성 화면은 ‘다시 만들기’에서 다른 구성 방식 버튼을 누르면 즉시 새 생성을 시작하며 기존 학습지의 kind만 바꾸지 않는다.
-  기본 모양 선택은 기본·활동지형·시험지형 세 가지와 사용자 저장 모양으로 줄였다(예전 모양 파일은 보존).
+  기본 모양 선택은 기본(교과서 모던)·따뜻한 교실·시원한 스트라이프 세 가지와 색상 빠른 선택기, 사용자 저장 모양으로 둔다(예전 모양 파일은 `classic`으로 보존).
   test는 `theme.exam_theme()` 한 가지 공통 모양을 app.current_theme와 유형 미리보기·설정 화면에 적용한다. 내 양식은 계속 우선하며 모양 세부 조정은 평가에서 숨긴다.
 - **정확성 3단계** (교사·학부모가 그대로 쓰므로 실수가 없어야 한다):
   1. 학년 범위: `curriculum.limits(grade, subject, chosen)`가 고른 성취기준(범위 안이라고 명시 — 다음 학년 내용과 낱말이
@@ -280,9 +280,9 @@
     무시하므로 ✏️ 때 `exp_rev`를 올려 새로 만든다. 실제 앱 시험은 헤드리스 엣지 + DevTools(틀은 OOPIF라 Target.setAutoAttach). 화면이 바뀌면 `st.html(..., unsafe_allow_javascript=True)`로 맨 위로 스크롤한다.
   - 상태: `ss.ws`(dict, 블록마다 편집용 `_id`), `ss.theme`(dict). 통째로 바꿀 때는 `set_worksheet()`/`set_theme()`을 써서
     `rev`를 올려야 입력칸이 새 값으로 다시 그려진다.
-- 테마 선택지에 frame(쪽 테두리: 인쇄 시 `.page-frame`이 position:fixed로 쪽마다 반복), qstyle(문항 꾸밈), deco(소제목 아이콘),
+- 테마 선택지에 `style`(전체 꾸밈: modern 기본/classroom/stripe/classic), `palette`(색상: auto 과목 자동/blue/teal/coral/indigo/amber/navy/mono), frame(쪽 테두리: 인쇄 시 `.page-frame`이 position:fixed로 쪽마다 반복), qstyle(문항 꾸밈), deco(소제목 아이콘),
   size(글자 크기)가 있다. 기본 제공 모양 순서는 `theme.PRESET_ORDER`.
-- 그림 카드(`scene`)·그림그래프(`pictograph`)·묶음 그림의 이모지 `item`은 Noto Emoji(흑백) 글꼴로 SVG에 그린다.
+- 그림 카드(`scene`)·그림그래프(`pictograph`)·묶음 그림의 이모지 `item`은 컬러 이모지 글꼴 우선(`Apple Color Emoji`·`Segoe UI Emoji`·`Noto Color Emoji`·`Noto Emoji`, `class="dg-emoji"`)으로 SVG에 그린다(`pal-mono` 흑백 단색일 때는 CSS 그레이스케일).
   SVG 속성 안 글꼴 이름은 작은따옴표로 써야 한다(큰따옴표면 style 속성이 깨진다).
 
 ## 버전·배포 (롤백할 수 있게)

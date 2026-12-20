@@ -291,10 +291,11 @@ class TalkKindTests(unittest.TestCase):
 
 
 class EmojiPrintTests(unittest.TestCase):
-    def test_variation_selector_removed_for_black_and_white(self):
+    def test_color_emoji_variation_selector_kept(self):
+        # 5단계부터 컬러 이모지 우선 렌더링(흑백 프린터에서는 명암 있는 회색톤으로 출력)
         svg = diagrams._emoji(0, 0, "🌧️", 20)
-        self.assertNotIn("️", svg)
-        self.assertIn("🌧", svg)
+        self.assertIn("🌧️", svg)
+        self.assertIn('class="dg-emoji"', svg)
 
     def test_zwj_sequence_kept(self):
         self.assertIn("👩‍🏫", diagrams._emoji(0, 0, "👩‍🏫", 20))

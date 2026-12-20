@@ -1,0 +1,19 @@
+{
+  "name": "따뜻한 교실",
+  "style": "classroom",
+  "palette": "coral",
+  "header": "nameplate",
+  "section": "pill",
+  "qnum": "box",
+  "tag": "filled",
+  "heading_font": "sans",
+  "body_font": "sans",
+  "line": "normal",
+  "corner": "big",
+  "shade": "none",
+  "density": "normal",
+  "frame": "none",
+  "qstyle": "boxed",
+  "deco": "none",
+  "size": "normal"
+}

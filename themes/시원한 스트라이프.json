@@ -1,0 +1,19 @@
+{
+  "name": "시원한 스트라이프",
+  "style": "stripe",
+  "palette": "indigo",
+  "header": "band",
+  "section": "underline",
+  "qnum": "filled",
+  "tag": "filled",
+  "heading_font": "sans",
+  "body_font": "sans",
+  "line": "normal",
+  "corner": "round",
+  "shade": "none",
+  "density": "normal",
+  "frame": "none",
+  "qstyle": "divided",
+  "deco": "none",
+  "size": "normal"
+}

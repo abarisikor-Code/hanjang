@@ -1,5 +1,7 @@
 {
   "name": "노트형",
+  "style": "classic",
+  "palette": "mono",
   "header": "rule",
   "section": "number",
   "qnum": "plain",

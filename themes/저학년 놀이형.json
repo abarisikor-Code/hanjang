@@ -1,5 +1,7 @@
 {
   "name": "저학년 놀이형",
+  "style": "classic",
+  "palette": "mono",
   "header": "nameplate",
   "section": "pill",
   "qnum": "filled",

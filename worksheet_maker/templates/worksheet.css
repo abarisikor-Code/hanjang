@@ -499,3 +499,367 @@ sup { font-size: .7em; line-height: 0; }
 .illustrated .tag { color: var(--art-main); background: white; border-color: var(--art-edge); }
 .illustrated .tbl th { background: var(--art-light); color: var(--art-main); }
 .illustrated .ak-header { border-color: var(--art-edge); color: var(--art-main); }
+
+/* ===== 5단계 컬러 디자인 3종: st-modern(교과서 모던) · st-classroom(따뜻한 교실) · st-stripe(시원한 스트라이프) =====
+   컬러 프린터에서는 화사하고, 흑백 레이저로 인쇄해도 명암 대비가 무너지지 않도록 변수(--c-*, --dg-*)만 사용한다.
+   예전 단색 틀(st-classic), 장식 삽화(.illustrated), 내 양식(.form-page)과는 분리한다. */
+body:is(.st-modern, .st-classroom, .st-stripe) { color: var(--c-ink); }
+.pal-mono .dg text.dg-emoji { filter: grayscale(1); }
+
+/* 공통 컬러 보정 (시안별 규칙과 같은 특이도로 두어 뒤의 시안 규칙이 항상 이기게 한다) */
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .ws-header {
+  border: 0; padding: 0; text-align: left; margin-bottom: calc(4.4mm * var(--gap));
+}
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .ws-meta {
+  border: 0; justify-content: space-between;
+}
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .ws-title {
+  border: 0; text-align: left; background: transparent;
+}
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .ws-student {
+  border: 0; justify-content: flex-end; color: var(--c-muted);
+}
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .sec {
+  border: 0; padding: 0; background: transparent;
+}
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .sec::before,
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .sec::after { content: none; }
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .q-num::after { content: none; }
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .page-frame { border-color: var(--c-border); }
+
+/* 도식(SVG) 컬러 및 그림 카드 바깥 틀 부드럽게 */
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .dg rect[stroke="#111"],
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .dg circle[stroke="#111"],
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .dg polygon[stroke="#111"],
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .dg path[stroke="#111"],
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .dg line[stroke="#111"] { stroke: var(--c-ink); }
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .dg rect.dg-frame {
+  stroke: var(--c-border); stroke-width: 1.5; fill: var(--c-tint);
+}
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .dg [fill="#bdbdbd"] { fill: var(--dg-fill); }
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .dg circle[fill="#111"],
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .dg polygon[fill="#111"],
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .dg rect[fill="#111"] { fill: var(--dg-accent); }
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .dg text[fill="#111"] { fill: var(--c-ink); }
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .q-fig.below { max-width: 108mm; margin: 2.2mm auto 1.2mm; }
+
+/* 공통 텍스트·보기·빈칸·표·자료·답지 */
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .ws-student .fill { border-bottom: 1pt solid var(--c-border); }
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .q-text p:first-of-type { font-weight: 500; color: var(--c-ink); }
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .opt-num { color: var(--c-main); font-weight: 600; }
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .blank {
+  border-bottom: 1.3pt solid var(--c-main); background: var(--c-tint); border-radius: 1mm 1mm 0 0; padding: 0 1mm;
+}
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .line { border-bottom: .8pt solid var(--c-border); }
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .answer-short { align-items: flex-end; }
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .answer-short .ans-lines .line { height: calc(var(--line-h) * .78); }
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .ox-table td { border-bottom: .6pt solid var(--c-border-soft); }
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .ox-table .ox-no { color: var(--c-main); font-weight: 700; }
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .ox-table .ox-mark { color: var(--c-dark); font-weight: 700; }
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) table th,
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) table td { border-color: var(--c-border); }
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) table thead th {
+  background: var(--c-tint2); color: var(--c-dark); border-bottom: 1.2pt solid var(--c-main);
+}
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .reading {
+  background: var(--c-tint); border: 1pt solid var(--c-border); border-radius: 3mm;
+}
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .reading .tag,
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .reflection .tag {
+  background: var(--c-main); color: #fff; border: 0; border-radius: 1.6mm; padding: .4mm 2.6mm;
+}
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .activity {
+  border-color: var(--c-main);
+}
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .act-num {
+  background: var(--c-main); color: #fff; border-color: var(--c-main); border-radius: 1.4mm;
+}
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .blk-title.sub {
+  border-left-color: var(--c-main); color: var(--c-dark);
+}
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .q-pts {
+  color: var(--c-main); font-weight: 700; font-size: .76em;
+  background: var(--c-tint); border: .6pt solid var(--c-border); border-radius: 99px; padding: .2mm 1.7mm;
+}
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .drill .blank {
+  border: 1.1pt solid var(--c-main); background: var(--c-tint);
+}
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .drill-grid li { border-bottom-color: var(--c-border); }
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .d-no { color: var(--c-main); font-weight: 600; }
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .cornell-table thead th { border-bottom-color: var(--c-main); color: var(--c-dark); }
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .cornell-table tbody th { border-right-color: var(--c-main); color: var(--c-dark); }
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .ak-header { border-bottom: 1.4pt solid var(--c-main); }
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .ak-header .tag { background: var(--c-main); color: #fff; border: 0; border-radius: 1.6mm; padding: .4mm 2.6mm; }
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .ak-title { color: var(--c-dark); }
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .ak-list li { border-bottom-color: var(--c-border-soft); }
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .ak-num { color: var(--c-main); }
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .ak-answer b { background: var(--c-tint2); color: var(--c-dark); border-color: var(--c-border); }
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .goals { margin-bottom: calc(4.8mm * var(--gap)); }
+
+/* 단원평가 2단 공통 보정 (점수 칸 정렬) */
+:is(.st-modern, .st-classroom, .st-stripe).wt-test .sheet:not(.illustrated) .ws-body { column-rule: .9pt solid var(--c-border); column-gap: 7mm; }
+:is(.st-modern, .st-classroom, .st-stripe).wt-test .sheet:not(.illustrated) .ws-header {
+  display: grid; grid-template-columns: 1fr auto; column-gap: 4mm; align-items: stretch;
+}
+:is(.st-modern, .st-classroom, .st-stripe).wt-test .sheet:not(.illustrated) .ws-score {
+  grid-column: 2; grid-row: 1 / span 3; height: auto; min-height: 21mm; width: 26mm;
+  border: 1.3pt solid var(--c-main); background: var(--c-tint); color: var(--c-dark); font-weight: 700; border-radius: 2.5mm;
+}
+:is(.st-modern, .st-classroom, .st-stripe).wt-test .sheet:not(.illustrated) .ws-score i { border-bottom: 1pt solid var(--c-main); height: 6.2mm; }
+
+/* ----- 시안 A: 교과서 모던 (st-modern) ----- */
+.st-modern .sheet:not(.illustrated) .ws-header {
+  border: 1.1pt solid var(--c-border); border-radius: 3mm; overflow: hidden; padding: 0; background: #fff;
+}
+.st-modern .sheet:not(.illustrated) .ws-meta {
+  background: var(--c-main); color: #fff; padding: 1.8mm 4.5mm; font-size: .84em; font-weight: 600; letter-spacing: .01em;
+}
+.st-modern .sheet:not(.illustrated) .ws-lesson {
+  background: #fff; color: var(--c-dark); border: 0; border-radius: 99px; padding: .2mm 2.8mm; font-weight: 700; font-size: .92em;
+}
+.st-modern .sheet:not(.illustrated) .ws-title {
+  margin: 0; padding: 2.8mm 4.5mm 2mm; color: var(--c-dark); font-size: calc(var(--base) * 1.66); letter-spacing: -.02em;
+}
+.st-modern .sheet:not(.illustrated) .ws-student {
+  padding: 1.6mm 4.5mm 2.2mm; border-top: .7pt solid var(--c-border-soft); background: var(--c-tint); font-size: .88em;
+}
+.st-modern.wt-test .sheet:not(.illustrated) .ws-header { padding: 0; grid-template-columns: 1fr 27mm; column-gap: 0; }
+.st-modern.wt-test .sheet:not(.illustrated) .ws-header > .ws-meta { grid-column: 1 / -1; }
+.st-modern.wt-test .sheet:not(.illustrated) .ws-header > .ws-title { grid-column: 1; grid-row: 2; padding: 2.4mm 4mm 1.8mm; }
+.st-modern.wt-test .sheet:not(.illustrated) .ws-header > .ws-student { grid-column: 1; grid-row: 3; justify-content: flex-start; gap: 4mm; padding: 1.5mm 4mm; }
+.st-modern.wt-test .sheet:not(.illustrated) .ws-score {
+  grid-column: 2; grid-row: 2 / span 2; border: 0; border-left: 1pt solid var(--c-border); border-radius: 0; width: auto; min-height: 0; background: var(--c-tint);
+}
+.st-modern .sheet:not(.illustrated) .goals {
+  background: var(--c-tint); border: 1pt solid var(--c-border); border-radius: 3mm; padding: 2.5mm 4.2mm 2.8mm;
+}
+.st-modern .sheet:not(.illustrated) .goals .tag {
+  display: inline-flex; align-items: center; gap: 1.4mm; background: var(--c-main); color: #fff;
+  border: 0; border-radius: 99px; padding: .5mm 3mm .5mm 2.2mm; font-size: .78em; margin-bottom: 1.6mm;
+}
+.st-modern .sheet:not(.illustrated) .goals .tag::before {
+  content: ""; display: inline-block; width: 3.4mm; height: 3.4mm;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23ffffff' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='10' cy='10' r='7.5'/%3E%3Ccircle cx='10' cy='10' r='3.5'/%3E%3Ccircle cx='10' cy='10' r='1' fill='%23ffffff'/%3E%3C/svg%3E") center/contain no-repeat;
+}
+.st-modern .sheet:not(.illustrated) .goals li::marker { color: var(--c-main); }
+.st-modern .sheet:not(.illustrated) .sec {
+  display: flex; align-items: center; gap: 2.8mm; margin: calc(5mm * var(--gap)) 0 calc(2.8mm * var(--gap));
+  color: var(--c-dark); font-size: calc(var(--base) * 1.18);
+}
+.st-modern .sheet:not(.illustrated) .sec::before {
+  content: ""; display: inline-block; width: 3mm; height: 3mm; border-radius: 50%;
+  background: var(--c-main); box-shadow: 0 0 0 1.2mm var(--c-tint2); flex: none; margin-left: 1.2mm;
+}
+.st-modern .sheet:not(.illustrated) .sec::after { content: ""; flex: 1; height: 1pt; background: var(--c-border); }
+.st-modern .sheet:not(.illustrated) .concept {
+  background: #fff; border: 1.1pt solid var(--c-border); border-radius: 3mm; padding: 2.8mm 4.5mm 3.2mm;
+}
+.st-modern .sheet:not(.illustrated) .concept .tag {
+  display: inline-flex; align-items: center; gap: 1.4mm; background: var(--c-dark); color: #fff;
+  border: 0; border-radius: 1.6mm; padding: .45mm 2.6mm; font-size: .78em; margin-bottom: 1.8mm;
+}
+.st-modern .sheet:not(.illustrated) .concept .tag::before {
+  content: ""; display: inline-block; width: 3.3mm; height: 3.3mm;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23ffffff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 4.5h4.8a2.2 2.2 0 0 1 2.2 2.2v9.3a1.6 1.6 0 0 0-1.6-1.6H3.5z'/%3E%3Cpath d='M16.5 4.5h-4.8a2.2 2.2 0 0 0-2.2 2.2v9.3a1.6 1.6 0 0 1 1.6-1.6h5.4z'/%3E%3C/svg%3E") center/contain no-repeat;
+}
+.st-modern .sheet:not(.illustrated) .concept .c-row { border-top: .7pt dashed var(--c-border); padding: 1.2mm 0; }
+.st-modern .sheet:not(.illustrated) .concept dt { color: var(--c-main); min-width: 22mm; }
+.st-modern .sheet:not(.illustrated) .blk.q {
+  background: #fff; border: .95pt solid var(--c-border); border-radius: 3mm;
+  padding: 3mm 4.2mm 3.4mm; margin-bottom: calc(3.6mm * var(--gap));
+}
+.st-modern .sheet:not(.illustrated) .q-num {
+  flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
+  width: 6.2mm; height: 6.2mm; margin-top: .35mm; border-radius: 50%; border: 0;
+  background: var(--c-main); color: #fff; font-size: .84em; font-weight: 700; line-height: 1;
+}
+.st-modern .sheet:not(.illustrated) .answer-short { margin: 1.8mm 0 0 8.2mm; }
+.st-modern .sheet:not(.illustrated) .ans-label {
+  background: var(--c-tint2); color: var(--c-dark); border-radius: 1.4mm; padding: .45mm 2.2mm; font-size: .78em;
+}
+.st-modern .sheet:not(.illustrated) .answer-box,
+.st-modern .sheet:not(.illustrated) .draw-box {
+  border: .9pt solid var(--c-border); border-radius: 2.2mm; background: var(--c-tint); margin: 2mm 0 0 8.2mm;
+}
+.st-modern .sheet:not(.illustrated) .options { margin: 1.8mm 0 0 8.2mm; }
+.st-modern.wt-test .sheet:not(.illustrated) .blk.q {
+  border: .85pt solid var(--c-border-soft); border-radius: 2.2mm; padding: 2mm 2.6mm 2.2mm; margin-bottom: 2.2mm;
+}
+.st-modern.wt-test .sheet:not(.illustrated) .ws-body .q + .q { border-top: .85pt solid var(--c-border-soft); padding-top: 2mm; }
+.st-modern.wt-test .sheet:not(.illustrated) .q-num { width: 5.3mm; height: 5.3mm; font-size: .78em; }
+.st-modern.wt-test .sheet:not(.illustrated) .answer-short,
+.st-modern.wt-test .sheet:not(.illustrated) .options,
+.st-modern.wt-test .sheet:not(.illustrated) .answer-box,
+.st-modern.wt-test .sheet:not(.illustrated) .ox-table { margin-left: 6.8mm; }
+.st-modern.wt-test .sheet:not(.illustrated) .answer-box .line { height: calc(var(--line-h) * .72); }
+
+/* ----- 시안 B: 따뜻한 교실 (st-classroom) ----- */
+.st-classroom .sheet:not(.illustrated) .ws-header {
+  background: var(--c-tint); border: 1.6pt solid var(--c-main); border-radius: 5mm; padding: 3.2mm 5mm 2.8mm;
+}
+.st-classroom .sheet:not(.illustrated) .ws-meta { color: var(--c-dark); font-weight: 600; font-size: .85em; }
+.st-classroom .sheet:not(.illustrated) .ws-lesson {
+  background: var(--c-main); color: #fff; border: 0; border-radius: 99px; padding: .3mm 3mm; font-weight: 700;
+}
+.st-classroom .sheet:not(.illustrated) .ws-title {
+  color: var(--c-dark); font-size: calc(var(--base) * 1.72); margin: 1.4mm 0 2.2mm; letter-spacing: -.02em;
+}
+.st-classroom .sheet:not(.illustrated) .ws-student {
+  border-top: 1pt dashed var(--c-border); padding-top: 2mm; font-size: .9em;
+}
+.st-classroom .sheet:not(.illustrated) .ws-student .fill { border-bottom: 1.1pt solid var(--c-main); }
+.st-classroom.wt-test .sheet:not(.illustrated) .ws-header { padding: 2.6mm 4.2mm; grid-template-columns: 1fr 26mm; column-gap: 4mm; }
+.st-classroom.wt-test .sheet:not(.illustrated) .ws-score { background: #fff; border: 1.5pt solid var(--c-main); border-radius: 3.5mm; }
+.st-classroom .sheet:not(.illustrated) .goals {
+  background: #fff; border: 1.3pt dashed var(--c-main); border-radius: 4.5mm; padding: 2.8mm 4.5mm 2.8mm;
+}
+.st-classroom .sheet:not(.illustrated) .goals .tag {
+  display: inline-flex; align-items: center; gap: 1.4mm; background: var(--c-accent); color: #fff;
+  border: 0; border-radius: 99px; padding: .5mm 3.2mm .5mm 2.4mm; font-size: .8em; margin-bottom: 1.6mm;
+}
+.st-classroom .sheet:not(.illustrated) .goals .tag::before {
+  content: ""; display: inline-block; width: 3.4mm; height: 3.4mm;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23ffffff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 2.5v2.2M10 15.3v2.2M2.5 10h2.2M15.3 10h2.2M4.8 4.8l1.6 1.6M13.6 13.6l1.6 1.6M15.2 4.8l-1.6 1.6M6.4 13.6l-1.6 1.6'/%3E%3Ccircle cx='10' cy='10' r='3.2'/%3E%3C/svg%3E") center/contain no-repeat;
+}
+.st-classroom .sheet:not(.illustrated) .goals li::marker { color: var(--c-accent); }
+.st-classroom .sheet:not(.illustrated) .sec {
+  display: inline-flex; align-items: center; gap: 2mm; background: var(--c-main); color: #fff;
+  border-radius: 99px; padding: 1.1mm 5mm 1.1mm 4mm; margin: calc(4.8mm * var(--gap)) 0 calc(2.8mm * var(--gap));
+  font-size: calc(var(--base) * 1.12);
+}
+.st-classroom .sheet:not(.illustrated) .sec::before {
+  content: ""; display: inline-block; width: 2.2mm; height: 2.2mm; border-radius: 50%; background: rgba(255,255,255,.85);
+}
+.st-classroom .sheet:not(.illustrated) .concept {
+  background: var(--c-tint); border: 1.2pt solid var(--c-border); border-radius: 4.5mm; padding: 3mm 4.8mm 3.2mm;
+}
+.st-classroom .sheet:not(.illustrated) .concept .tag {
+  display: inline-flex; align-items: center; gap: 1.4mm; background: var(--c-main); color: #fff;
+  border: 0; border-radius: 99px; padding: .45mm 3mm; font-size: .78em;
+}
+.st-classroom .sheet:not(.illustrated) .concept .tag::before {
+  content: ""; display: inline-block; width: 3.2mm; height: 3.2mm;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23ffffff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 4.5h4.8a2.2 2.2 0 0 1 2.2 2.2v9.3a1.6 1.6 0 0 0-1.6-1.6H3.5z'/%3E%3Cpath d='M16.5 4.5h-4.8a2.2 2.2 0 0 0-2.2 2.2v9.3a1.6 1.6 0 0 1 1.6-1.6h5.4z'/%3E%3C/svg%3E") center/contain no-repeat;
+}
+.st-classroom .sheet:not(.illustrated) .concept .c-row { border-top: .8pt dashed var(--c-border); padding: 1.2mm 0; }
+.st-classroom .sheet:not(.illustrated) .concept dt { color: var(--c-dark); min-width: 22mm; }
+.st-classroom .sheet:not(.illustrated) .blk.q {
+  background: #fff; border: 1.1pt solid var(--c-border); border-radius: 4.5mm;
+  padding: 3.2mm 4.5mm 3.6mm; margin-bottom: calc(3.8mm * var(--gap));
+}
+.st-classroom .sheet:not(.illustrated) .q-num {
+  flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
+  width: 6.5mm; height: 6.5mm; margin-top: .3mm; border-radius: 2.2mm;
+  background: var(--c-tint2); border: 1.35pt solid var(--c-main); color: var(--c-dark);
+  font-size: .86em; font-weight: 800; line-height: 1;
+}
+.st-classroom .sheet:not(.illustrated) .answer-short { margin: 2mm 0 0 8.5mm; }
+.st-classroom .sheet:not(.illustrated) .ans-label {
+  background: var(--c-main); color: #fff; border-radius: 99px; padding: .45mm 2.6mm; font-size: .76em;
+}
+.st-classroom .sheet:not(.illustrated) .answer-short .line { border-bottom: 1.1pt dashed var(--c-main); }
+.st-classroom .sheet:not(.illustrated) .answer-box,
+.st-classroom .sheet:not(.illustrated) .draw-box {
+  border: 1.1pt solid var(--c-border); border-radius: 3.2mm; background: #fff; margin: 2mm 0 0 8.5mm;
+}
+.st-classroom .sheet:not(.illustrated) .options { margin: 1.8mm 0 0 8.5mm; }
+.st-classroom.wt-test .sheet:not(.illustrated) .blk.q {
+  border: .95pt solid var(--c-border); border-radius: 2.8mm; padding: 2mm 2.6mm 2.2mm; margin-bottom: 2.2mm;
+}
+.st-classroom.wt-test .sheet:not(.illustrated) .ws-body .q + .q { border-top: .95pt solid var(--c-border); padding-top: 2mm; }
+.st-classroom.wt-test .sheet:not(.illustrated) .q-num { width: 5.4mm; height: 5.4mm; font-size: .78em; }
+.st-classroom.wt-test .sheet:not(.illustrated) .answer-short,
+.st-classroom.wt-test .sheet:not(.illustrated) .options,
+.st-classroom.wt-test .sheet:not(.illustrated) .answer-box,
+.st-classroom.wt-test .sheet:not(.illustrated) .ox-table { margin-left: 6.8mm; }
+.st-classroom.wt-test .sheet:not(.illustrated) .answer-box .line { height: calc(var(--line-h) * .72); }
+
+/* ----- 시안 C: 시원한 스트라이프 (st-stripe) ----- */
+.st-stripe .sheet:not(.illustrated) .ws-header { border: 0; padding: 0; margin-bottom: calc(4.5mm * var(--gap)); }
+.st-stripe .sheet:not(.illustrated) .ws-meta {
+  background: var(--c-main); color: rgba(255,255,255,.92); padding: 2mm 4.5mm .5mm;
+  border-radius: 3mm 3mm 0 0; font-size: .82em; font-weight: 500;
+}
+.st-stripe .sheet:not(.illustrated) .ws-lesson {
+  background: rgba(255,255,255,.18); color: #fff; border: .7pt solid rgba(255,255,255,.55);
+  border-radius: 99px; padding: .1mm 2.6mm; font-weight: 700;
+}
+.st-stripe .sheet:not(.illustrated) .ws-title {
+  background: var(--c-main); color: #fff; margin: 0; padding: .6mm 4.5mm 2.8mm;
+  border-radius: 0 0 3mm 3mm; font-size: calc(var(--base) * 1.7); letter-spacing: -.02em;
+}
+.st-stripe .sheet:not(.illustrated) .ws-student {
+  padding: 2mm 1mm 1.6mm; border-bottom: 1.2pt solid var(--c-main); font-size: .9em;
+}
+.st-stripe.wt-test .sheet:not(.illustrated) .ws-header {
+  grid-template-columns: 1fr 27mm; column-gap: 3.5mm; border-bottom: 1.4pt solid var(--c-main); padding-bottom: 2.2mm;
+}
+.st-stripe.wt-test .sheet:not(.illustrated) .ws-header > .ws-meta { grid-column: 1; grid-row: 1; }
+.st-stripe.wt-test .sheet:not(.illustrated) .ws-header > .ws-title { grid-column: 1; grid-row: 2; }
+.st-stripe.wt-test .sheet:not(.illustrated) .ws-header > .ws-student {
+  grid-column: 1; grid-row: 3; border-bottom: 0; padding: 1.8mm 1mm 0; justify-content: flex-start; gap: 4mm;
+}
+.st-stripe.wt-test .sheet:not(.illustrated) .ws-score {
+  grid-column: 2; grid-row: 1 / span 3; border: 1.4pt solid var(--c-main); border-radius: 3mm; background: var(--c-tint); width: auto;
+}
+.st-stripe .sheet:not(.illustrated) .goals {
+  background: var(--c-tint); border: 0; border-top: 1.2pt solid var(--c-main); border-bottom: .9pt solid var(--c-border);
+  border-radius: 0; padding: 2.4mm 3.5mm 2.6mm; display: grid; grid-template-columns: auto 1fr; column-gap: 3.5mm; align-items: start;
+}
+.st-stripe .sheet:not(.illustrated) .goals .tag {
+  display: inline-flex; align-items: center; gap: 1.3mm; background: var(--c-main); color: #fff;
+  border: 0; border-radius: 1.5mm; padding: .6mm 2.4mm; font-size: .78em; margin: .3mm 0 0;
+}
+.st-stripe .sheet:not(.illustrated) .goals .tag::before {
+  content: ""; display: inline-block; width: 3.2mm; height: 3.2mm;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23ffffff' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='10' cy='10' r='7.5'/%3E%3Ccircle cx='10' cy='10' r='3.5'/%3E%3Ccircle cx='10' cy='10' r='1' fill='%23ffffff'/%3E%3C/svg%3E") center/contain no-repeat;
+}
+.st-stripe .sheet:not(.illustrated) .goals ul { margin: 0; padding-left: 4mm; }
+.st-stripe .sheet:not(.illustrated) .goals li::marker { color: var(--c-accent); }
+.st-stripe .sheet:not(.illustrated) .sec {
+  color: var(--c-dark); border-bottom: 1.4pt solid var(--c-border-soft); padding-bottom: 1.4mm;
+  margin: calc(5mm * var(--gap)) 0 calc(2.8mm * var(--gap)); position: relative; font-size: calc(var(--base) * 1.2);
+}
+.st-stripe .sheet:not(.illustrated) .sec::after {
+  content: ""; position: absolute; left: 0; bottom: -1.4pt; width: 26mm; height: 2.3pt;
+  background: var(--c-main); border-radius: 99px;
+}
+.st-stripe .sheet:not(.illustrated) .concept {
+  background: var(--c-tint); border: 1pt solid var(--c-border); border-radius: 2.5mm; padding: 2.8mm 4.5mm 3.2mm;
+}
+.st-stripe .sheet:not(.illustrated) .concept .tag {
+  display: inline-flex; align-items: center; gap: 1.3mm; background: var(--c-accent); color: #fff;
+  border: 0; border-radius: 1.5mm; padding: .4mm 2.4mm; font-size: .78em;
+}
+.st-stripe .sheet:not(.illustrated) .concept .tag::before {
+  content: ""; display: inline-block; width: 3.2mm; height: 3.2mm;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23ffffff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 4.5h4.8a2.2 2.2 0 0 1 2.2 2.2v9.3a1.6 1.6 0 0 0-1.6-1.6H3.5z'/%3E%3Cpath d='M16.5 4.5h-4.8a2.2 2.2 0 0 0-2.2 2.2v9.3a1.6 1.6 0 0 1 1.6-1.6h5.4z'/%3E%3C/svg%3E") center/contain no-repeat;
+}
+.st-stripe .sheet:not(.illustrated) .concept .c-row { border-top: .7pt dashed var(--c-border); padding: 1.2mm 0; }
+.st-stripe .sheet:not(.illustrated) .concept dt { color: var(--c-main); min-width: 22mm; }
+.st-stripe .sheet:not(.illustrated) .blk.q {
+  background: transparent; border: 0; border-radius: 0; padding: 1.4mm 0 2.8mm; margin-bottom: calc(2.4mm * var(--gap));
+}
+.st-stripe .sheet:not(.illustrated) .blk.q + .blk.q { border-top: .8pt dashed var(--c-border); padding-top: calc(3.4mm * var(--gap)); }
+.st-stripe .sheet:not(.illustrated) .q-num {
+  flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
+  width: 6.4mm; height: 6.4mm; margin-top: .3mm; border-radius: 50%; border: 0;
+  background: var(--c-main); color: #fff; font-size: .85em; font-weight: 700; line-height: 1;
+}
+.st-stripe .sheet:not(.illustrated) .answer-short { margin: 1.8mm 0 0 8.5mm; }
+.st-stripe .sheet:not(.illustrated) .ans-label {
+  color: var(--c-main); border: 1pt solid var(--c-main); border-radius: 1.4mm; padding: .25mm 2mm; font-size: .78em;
+}
+.st-stripe .sheet:not(.illustrated) .answer-box,
+.st-stripe .sheet:not(.illustrated) .draw-box {
+  border: 1pt solid var(--c-border); border-radius: 2mm; background: #fff; margin: 2mm 0 0 8.5mm;
+}
+.st-stripe .sheet:not(.illustrated) .options { margin: 1.8mm 0 0 8.5mm; }
+.st-stripe.wt-test .sheet:not(.illustrated) .blk.q { padding: 1.6mm 0 2.4mm; margin-bottom: 1.6mm; }
+.st-stripe.wt-test .sheet:not(.illustrated) .ws-body .q + .q { border-top: .8pt dashed var(--c-border); padding-top: 2.4mm; }
+.st-stripe.wt-test .sheet:not(.illustrated) .q-num { width: 5.5mm; height: 5.5mm; font-size: .79em; }
+.st-stripe.wt-test .sheet:not(.illustrated) .answer-short,
+.st-stripe.wt-test .sheet:not(.illustrated) .options,
+.st-stripe.wt-test .sheet:not(.illustrated) .answer-box,
+.st-stripe.wt-test .sheet:not(.illustrated) .ox-table { margin-left: 6.8mm; }
+.st-stripe.wt-test .sheet:not(.illustrated) .answer-box .line { height: calc(var(--line-h) * .76); }

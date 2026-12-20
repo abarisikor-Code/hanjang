@@ -459,13 +459,12 @@ def _fmt(v: float) -> str:
     return str(int(v)) if float(v).is_integer() else f"{v:g}"
 
 
-EMOJI_FONT = "'Noto Emoji', 'Segoe UI Emoji', 'Apple Color Emoji', sans-serif"
+EMOJI_FONT = "'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', 'Noto Emoji', sans-serif"
 
 
 def _emoji(x, y, e, size) -> str:
-    if "\u200d" not in e:  # 그림 글자 뒤의 U+FE0F는 브라우저가 컬러 이모지 글꼴을 고르게 한다 → 흑백 인쇄를 위해 뺀다
-        e = e.replace("\ufe0f", "")
-    return (f'<text x="{x:.1f}" y="{y:.1f}" font-size="{size}" text-anchor="middle" dominant-baseline="central" '
+    # 컬러 이모지로 또렷하게 그리고, 흑백 프린터에서는 명암 있는 회색톤으로 자연스럽게 인쇄된다.
+    return (f'<text class="dg-emoji" x="{x:.1f}" y="{y:.1f}" font-size="{size}" text-anchor="middle" dominant-baseline="central" '
             f'style="font-family: {EMOJI_FONT}" fill="{INK}">{escape(e)}</text>')
 
 
@@ -755,7 +754,7 @@ def _draw_scene(s: dict) -> Markup:
         if lab:
             out.append(_text(x + cell / 2, 132, lab, 14 if len(lab) <= 7 else max(9, round(14 * 7 / len(lab))), weight=700))
         x += cell
-    out.insert(0, f'<rect x="3" y="3" width="{W - 6}" height="142" rx="14" fill="none" stroke="{INK}" stroke-width="1.5"/>')
+    out.insert(0, f'<rect class="dg-frame" x="3" y="3" width="{W - 6}" height="142" rx="14" fill="none" stroke="{INK}" stroke-width="1.5"/>')
     return _svg(W, 148, "".join(out), " ".join(s["labels"]))
 
 

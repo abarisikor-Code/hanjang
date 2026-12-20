@@ -1,5 +1,7 @@
 {
   "name": "교과서형",
+  "style": "classic",
+  "palette": "mono",
   "header": "center",
   "section": "bar",
   "qnum": "plain",

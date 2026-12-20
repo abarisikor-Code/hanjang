@@ -1,5 +1,7 @@
 {
   "name": "활동지형",
+  "style": "classic",
+  "palette": "mono",
   "header": "band",
   "section": "band",
   "qnum": "circle",

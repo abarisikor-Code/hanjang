@@ -940,10 +940,16 @@ THUMB_WS = Worksheet(
         Block(type="multiple_choice", body="계산 결과가 가장 큰 것은?", items=["21 × 3", "14 × 4", "32 × 2", "18 × 3"]),
     ],
 )
+THEME_DISPLAY = {"기본": "교과서 모던 (기본)"}
 THEME_BLURB = {
-    "기본": "깔끔한 기본 모양", "교과서형": "명조체·가운데 제목, 차분한 교과서 느낌",
-    "활동지형": "검은 띠 소제목, 회색 카드 문제", "시험지형": "쪽 테두리·칸 나뉜 머리말, 촘촘하게",
-    "저학년 놀이형": "둥근 이름표·큰 글씨·아이콘", "노트형": "공책 여백선과 번호 소제목",
+    "기본": "상단 컬러 띠·둥근 카드·원형 번호, 교재처럼 단정한 기본 모양",
+    "따뜻한 교실": "파스텔 머리말·점선 목표·알약 소제목, 포근한 초등 교실 느낌",
+    "시원한 스트라이프": "굵은 제목 배너·넓은 여백·점선 구분, 문제가 많아도 시원하게",
+    "교과서형": "명조체·가운데 제목, 예전 흑백 교과서 느낌",
+    "활동지형": "검은 띠 소제목, 회색 카드 문제 (예전 흑백)",
+    "시험지형": "네이비 2단 시험지, 점수 칸과 배점",
+    "저학년 놀이형": "둥근 이름표·큰 글씨·아이콘 (예전 흑백)",
+    "노트형": "공책 여백선과 번호 소제목 (예전 흑백)",
 }
 
 
@@ -1359,6 +1365,11 @@ def _form_new_expander(form: forms.Form | None, saved: list[str]) -> None:
                 st.rerun()
 
 
+def _pick_palette(key: str) -> None:
+    ss.theme["palette"] = ss[key]
+    ss.theme_rev += 1
+
+
 def theme_gallery(cols_n: int = 3, height: int = 330, kind: str | None = None) -> None:
     """모양 예시를 보여 주고 누르면 바로 바뀐다 (지금 학습지에도 적용)."""
     if (kind or ss.ws.get("kind")) == "test":
@@ -1369,12 +1380,22 @@ def theme_gallery(cols_n: int = 3, height: int = 330, kind: str | None = None) -
     cur = current_theme().name
     cols = st.columns(cols_n)
     for i, t in enumerate(saved):
+        label = THEME_DISPLAY.get(t.name, t.name)
         with cols[i % cols_n]:
             with st.container(border=True):
                 st.iframe(_thumb(t.model_dump_json()), height=height)
                 st.caption(THEME_BLURB.get(t.name, "저장해 둔 모양"))
-                st.button(("✅ " if t.name == cur else "") + t.name, key=f"th_pick_{i}", width="stretch",
+                st.button(("✅ " if t.name == cur else "") + label, key=f"th_pick_{i}", width="stretch",
                           type="primary" if t.name == cur else "secondary", on_click=_pick_theme, args=(t.name,))
+    pal_choices = THEME_OPTIONS["palette"][1]
+    pal_opts = list(pal_choices)
+    cur_pal = ss.theme.get("palette", "auto")
+    if cur_pal not in pal_choices:
+        cur_pal = pal_opts[0]
+    pal_key = f"th_pal_quick_{ss.theme_rev}"
+    st.selectbox("🎨 색상 바꾸기 (흑백 프린터로 뽑아도 또렷하게 나와요)", pal_opts,
+                 index=pal_opts.index(cur_pal), format_func=pal_choices.get,
+                 key=pal_key, on_change=_pick_palette, args=(pal_key,))
 
 
 def style_editor() -> None:
@@ -1387,7 +1408,10 @@ def style_editor() -> None:
     cols = st.columns(2)
     for n, (key, (label, choices)) in enumerate(THEME_OPTIONS.items()):
         opts = list(choices)
-        t[key] = cols[n % 2].selectbox(label, opts, index=opts.index(t[key]), format_func=choices.get, key=f"th_{key}_{r}")
+        cur_val = t.get(key, opts[0])
+        if cur_val not in choices:
+            cur_val = opts[0]
+        t[key] = cols[n % 2].selectbox(label, opts, index=opts.index(cur_val), format_func=choices.get, key=f"th_{key}_{r}")
     if not LOCAL:  # 인터넷판은 서버에 모양을 저장하지 않는다 (다른 사람에게 보이지 않게)
         st.caption("💡 고친 모양은 지금 학습지에 바로 적용돼요. 학습지를 💾 저장하면 모양도 함께 저장되고, "
                    "그 파일을 다시 열면 모양도 그대로 돌아와요.")

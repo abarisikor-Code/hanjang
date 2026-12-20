@@ -1,5 +1,7 @@
 {
   "name": "시험지형",
+  "style": "stripe",
+  "palette": "navy",
   "header": "exam",
   "section": "box",
   "qnum": "box",
@@ -7,10 +9,10 @@
   "heading_font": "sans",
   "body_font": "sans",
   "line": "normal",
-  "corner": "square",
+  "corner": "round",
   "shade": "none",
   "density": "compact",
-  "frame": "box",
+  "frame": "none",
   "qstyle": "divided",
   "deco": "none",
   "size": "normal"
