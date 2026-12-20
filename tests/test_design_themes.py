@@ -98,6 +98,27 @@ class DesignThemeTests(unittest.TestCase):
                 self.assertIn(name, build_portable.PRESET_THEMES)
         self.assertIn("시험지형", build_portable.PRESET_THEMES)
 
+    def test_form_pages_inherit_modern_styles_and_keep_leading_figure(self):
+        from worksheet_maker import docform, forms
+        tiny_png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+        ws = Worksheet(title="양식 시험", blocks=[
+            Block(type="diagram", body="지도", diagram={"kind": "map_grid", "rows": 2, "cols": 2, "labels": ["학교"], "emojis": ["🏫"], "at_rows": [1], "at_cols": [1]}),
+            Block(type="short_answer", body="학교 위치는?", answer="가1"),
+        ])
+        reg_form = forms.Form(name="칸양식", pages=[forms.FormPage(
+            image=tiny_png, width=100, height=140,
+            regions=[forms.Region(kind="content", box=[100, 50, 900, 950])],
+        )])
+        html = render(ws, theme=Theme(style="modern", palette="teal"), form=reg_form)
+        self.assertIn(".form-box:not(.df)", html)
+        self.assertIn('last.matches("figure.figure")', html)
+        # 한글·PDF 양식(.df)은 .form-box.df 클래스를 유지해 자체 DocStyle을 따른다
+        df_form = forms.Form(name="그림양식", doc=docform.DocForm(
+            img=docform.ImgSource(image=tiny_png, width=100, height=140),
+        ))
+        html_df = render(ws, theme=Theme(style="modern", palette="teal"), form=df_form)
+        self.assertIn("form-box df ", html_df)
+
 
 if __name__ == "__main__":
     unittest.main()

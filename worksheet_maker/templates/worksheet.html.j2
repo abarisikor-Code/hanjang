@@ -168,8 +168,14 @@ document.addEventListener("DOMContentLoaded", function () {  // 아래 hanjang-d
           if (isQ) nq++;
           queue.shift();
         }
-        // 칸 맨 끝에 소제목만 남으면 뒤 내용과 함께 다음 칸으로 넘긴다
+        // 칸 맨 끝에 다음 문제를 이끄는 단독 도식·소제목이 혼자 남으면 뒤 문제와 함께 다음 칸으로 넘긴다
         var last = box.lastElementChild;
+        if (queue.length && last && box.children.length > 1
+            && queue[0].classList && queue[0].classList.contains("q")
+            && last.matches("figure.figure") && last.offsetHeight <= box.clientHeight * 0.55) {
+          queue.unshift(box.removeChild(last));
+          last = box.lastElementChild;
+        }
         if (queue.length && last && box.children.length > 1 && last.matches("h2.sec, h3.blk-title.sub")) {
           queue.unshift(box.removeChild(last));
         }
