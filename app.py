@@ -743,26 +743,27 @@ def _refresh_answers(bids: list[str]) -> None:
 
 
 def _ai_help(b: dict, bid: str) -> None:
-    """구성요소마다 '✨ AI 도움': 바로 바꾸지 않고 추천안을 먼저 보여 준 뒤 적용을 고르게 한다."""
+    """선택한 문항 바로 위의 '✨ AI에게 부탁하기' 카드: 팝오버에 숨기지 않고 바로 노출한다."""
     if b["type"] == "image":
         return
     sugg = ss.get(f"{bid}_sugg")
     if sugg:
         with st.container(border=True):
-            st.markdown("**✨ AI 추천안** — 마음에 들면 '적용'을 눌러 주세요")
+            st.markdown("**✨ AI 추천안** — 마음에 들면 '이대로 적용'을 눌러 주세요")
             st.markdown(_describe(sugg))
             c1, c2, c3 = st.columns(3)
-            c1.button("✅ 적용", key=f"{bid}_sg_ok", type="primary", width="stretch", on_click=_apply_suggestion, args=(bid,))
+            c1.button("✅ 이대로 적용", key=f"{bid}_sg_ok", type="primary", width="stretch", on_click=_apply_suggestion, args=(bid,))
             if c2.button("🔄 다른 안", key=f"{bid}_sg_again", width="stretch"):
                 _ask_ai(b, bid, ss.get(f"{bid}_sugg_instr", "") + "\n(앞 추천과 다른 새로운 안으로)")
             c3.button("취소", key=f"{bid}_sg_no", width="stretch", on_click=_drop_suggestion, args=(bid,))
         return
     is_question = b["type"] in QUESTION_TYPES
-    actions = ["easier", "harder", "another", "polish"] + (["answer"] if is_question else [])
+    actions = ["easier", "harder", "another", "polish"]
     if b["type"] in ("section",):
         actions = ["polish", "another"]
-    with st.popover("✨ AI 도움 — 쉽게·어렵게·다른 문제로", width="stretch"):
-        st.caption("AI가 고친 안을 먼저 보여 드려요. 마음에 들 때만 바뀌어요.")
+    with st.container(border=True):
+        st.markdown("**✨ AI에게 이 칸만 부탁하기**")
+        st.caption("누르면 추천안을 먼저 보여 드려요. 마음에 들 때만 바뀌어요.")
         cols = st.columns(2)
         for n, key in enumerate(actions):
             label, instr = llm.REVISE_ACTIONS[key]
@@ -771,76 +772,289 @@ def _ai_help(b: dict, bid: str) -> None:
             if cols[n % 2].button(label, key=f"{bid}_ai_{key}", width="stretch"):
                 _ask_ai(b, bid, instr)
         with st.form(f"{bid}_ai_form", border=False):
-            wish = st.text_input("직접 부탁하기", key=f"{bid}_ai_wish",
-                                 placeholder="예: 숫자를 100보다 작게 / 선택형으로 바꿔 줘 / 공룡이 나오게")
-            asked = st.form_submit_button("부탁하기", width="stretch")
+            c1, c2 = st.columns([3.2, 1], vertical_alignment="bottom")
+            wish = c1.text_input("직접 부탁하기", key=f"{bid}_ai_wish", label_visibility="collapsed",
+                                 placeholder="예: 숫자를 100보다 작게 / 축구 이야기로 바꿔 줘")
+            asked = c2.form_submit_button("부탁", type="primary", width="stretch")
         if asked and wish.strip():
             _ask_ai(b, bid, wish)
 
 
-def block_list() -> None:
-    """내용 고치기: 구성요소 목록. 누르면 펼쳐져서 고치고, ✨ AI 도움으로 쉽게 바꾼다."""
-    ws = ss.ws
-    st.caption("고칠 칸을 누르세요. 글을 바꾸면 오른쪽 학습지에 바로 반영돼요. 어려우면 **✨ AI 도움**을 눌러 보세요."
-               + (" 문제 글·선택지를 고치면 **정답·해설도 AI가 다시 맞춰요**." if ss.get("auto_answer", True) else ""))
-    if not ws["blocks"]:
-        st.info("아직 내용이 없어요. 아래에서 넣을 것을 골라 ＋ 추가를 누르거나, '📝 제목·목표' 탭에서 **✨ AI로 내용 채우기**를 해 보세요.")
+def _selected_block_index() -> int | None:
+    """오른쪽 1문항 집중 편집 패널에 열 블록의 인덱스를 돌려준다. 비어 있으면 첫 문항(없으면 0번)을 고른다."""
+    blocks = ss.ws["blocks"]
+    if not blocks:
+        return None
+    oid = ss.get("open_id")
+    for idx, blk in enumerate(blocks):
+        if blk["_id"] == oid:
+            return idx
+    pick = next((idx for idx, blk in enumerate(blocks) if blk["type"] in QUESTION_TYPES), 0)
+    ss.open_id = blocks[pick]["_id"]
+    return pick
 
-    for i, b in enumerate(ws["blocks"]):
+
+def _select_block(bid: str) -> None:
+    ss.open_id = bid
+    ss.preview_scroll_sel = True
+
+
+def _mc_correct_index(b: dict) -> int:
+    """객관식 정답 문자열('② 523명' 등)에서 현재 정답 보기 번호(0-based)를 찾는다. 못 찾으면 -1."""
+    from worksheet_maker.render import CIRCLED
+    ans = (b.get("answer") or "").strip()
+    if ans and ans[0] in CIRCLED:
+        idx = CIRCLED.index(ans[0])
+        return idx if idx < len(b.get("items") or []) else -1
+    m = re.match(r"^\(?(\d{1,2})[).번]?", ans)
+    if m:
+        idx = int(m.group(1)) - 1
+        return idx if 0 <= idx < len(b.get("items") or []) else -1
+    return -1
+
+
+def _mc_set_correct(bid: str, opt_idx: int) -> None:
+    from worksheet_maker.render import CIRCLED
+    b = next((x for x in ss.ws["blocks"] if x["_id"] == bid), None)
+    if not b or not (0 <= opt_idx < len(b.get("items") or [])):
+        return
+    _snapshot()
+    mark = CIRCLED[opt_idx] if opt_idx < len(CIRCLED) else f"{opt_idx + 1}."
+    b["answer"] = f"{mark} {b['items'][opt_idx]}"
+    ss.pop(f"{bid}_answer", None)
+    ss.open_id = bid
+
+
+def _mc_add_opt(bid: str) -> None:
+    b = next((x for x in ss.ws["blocks"] if x["_id"] == bid), None)
+    if not b or len(b.get("items") or []) >= 10:
+        return
+    _snapshot()
+    b.setdefault("items", []).append("새 보기")
+    _forget_widgets(bid)
+    ss.open_id = bid
+
+
+def _mc_del_opt(bid: str, opt_idx: int) -> None:
+    from worksheet_maker.render import CIRCLED
+    b = next((x for x in ss.ws["blocks"] if x["_id"] == bid), None)
+    items = b.get("items") or [] if b else []
+    if not b or len(items) <= 2 or not (0 <= opt_idx < len(items)):
+        return
+    _snapshot()
+    cur = _mc_correct_index(b)
+    items.pop(opt_idx)
+    if cur >= 0:
+        new_idx = min(cur if cur < opt_idx else max(0, cur - 1), len(items) - 1)
+        b["answer"] = f"{CIRCLED[new_idx]} {items[new_idx]}"
+    _forget_widgets(bid)
+    ss.open_id = bid
+
+
+def _mc_items_editor(b: dict, bid: str) -> None:
+    """객관식 보기 편집: 한 줄씩 입력 + 왼쪽 동그라미 버튼 한 번으로 정답 지정."""
+    from worksheet_maker.render import CIRCLED
+    items = list(b.get("items") or [])
+    cur_ans = _mc_correct_index(b)
+    st.caption("보기 — 왼쪽 번호를 누르면 정답으로 바로 지정돼요")
+    changed_any = False
+    for k, opt in enumerate(items):
+        mark = CIRCLED[k] if k < len(CIRCLED) else str(k + 1)
+        is_ok = k == cur_ans
+        c1, c2, c3 = st.columns([0.9, 4.5, 0.7], vertical_alignment="center")
+        c1.button(f"✓{mark}" if is_ok else mark, key=f"{bid}_mcok_{k}",
+                  type="primary" if is_ok else "secondary",
+                  help="이 보기를 정답으로 지정", on_click=_mc_set_correct, args=(bid, k), width="stretch")
+        new_val = c2.text_input(f"보기 {k + 1}", value=opt, key=f"{bid}_mcopt_{k}",
+                                label_visibility="collapsed", on_change=_content_changed, args=(bid,))
+        if new_val != opt:
+            items[k] = new_val
+            changed_any = True
+        c3.button("✕", key=f"{bid}_mcdel_{k}", disabled=len(items) <= 2,
+                  help="이 보기 지우기", on_click=_mc_del_opt, args=(bid, k), width="stretch")
+    if changed_any:
+        b["items"] = items
+        if 0 <= cur_ans < len(items):
+            mark = CIRCLED[cur_ans] if cur_ans < len(CIRCLED) else f"{cur_ans + 1}."
+            b["answer"] = f"{mark} {items[cur_ans]}"
+            ss.pop(f"{bid}_answer", None)
+    if len(items) < 5:
+        st.button("＋ 보기 추가", key=f"{bid}_mcadd", on_click=_mc_add_opt, args=(bid,))
+
+
+def _ox_add_item(bid: str) -> None:
+    b = next((x for x in ss.ws["blocks"] if x["_id"] == bid), None)
+    if not b:
+        return
+    _snapshot()
+    b.setdefault("items", []).append("새 O/X 문장을 적어 주세요.")
+    _forget_widgets(bid)
+    ss.open_id = bid
+
+
+def _ox_del_item(bid: str, idx: int) -> None:
+    b = next((x for x in ss.ws["blocks"] if x["_id"] == bid), None)
+    items = b.get("items") or [] if b else []
+    if not b or len(items) <= 1 or not (0 <= idx < len(items)):
+        return
+    _snapshot()
+    items.pop(idx)
+    _forget_widgets(bid)
+    ss.open_id = bid
+
+
+def _ox_items_editor(b: dict, bid: str) -> None:
+    """O/X 진술문 편집: 한 문장씩 깔끔하게."""
+    items = list(b.get("items") or [])
+    st.caption("O / X 문장")
+    changed = False
+    for k, stmt in enumerate(items):
+        c1, c2 = st.columns([5.2, 0.7], vertical_alignment="center")
+        new_val = c1.text_input(f"문장 ({k + 1})", value=stmt, key=f"{bid}_oxit_{k}",
+                                label_visibility="collapsed", on_change=_content_changed, args=(bid,))
+        if new_val != stmt:
+            items[k] = new_val
+            changed = True
+        c2.button("✕", key=f"{bid}_oxdel_{k}", disabled=len(items) <= 1,
+                  help="문장 지우기", on_click=_ox_del_item, args=(bid, k), width="stretch")
+    if changed:
+        b["items"] = items
+    st.button("＋ 문장 추가", key=f"{bid}_oxadd", on_click=_ox_add_item, args=(bid,))
+
+
+def _append_blank(bid: str) -> None:
+    b = next((x for x in ss.ws["blocks"] if x["_id"] == bid), None)
+    if not b:
+        return
+    _snapshot()
+    cur = (b.get("body") or "").rstrip()
+    b["body"] = (cur + " [[정답]]").strip()
+    ss.pop(f"{bid}_body", None)
+    ss.open_id = bid
+
+
+def _render_field(b: dict, bid: str, field: str, label: str) -> None:
+    """구성요소 필드 하나를 알맞은 입력 위젯으로 그린다."""
+    key = f"{bid}_{field}"
+    if field == "diagram":
+        _diagram_editor(b, bid)
+    elif field == "figure":
+        _figure_editor(b, bid)
+    elif field == "image":
+        if b.get("image"):
+            st.image(images.data_uri_bytes(b["image"]), width=220)
+            st.button("그림 빼기", key=f"{bid}_imgclr", on_click=_clear_image, args=(bid,))
+        st.file_uploader(
+            "그림 파일 넣기 (사진·그림)" if not b.get("image") else "다른 그림으로 바꾸기", type=images.ACCEPT,
+            key=f"{bid}_imgup", on_change=_set_image, args=(bid,),
+        )
+        if f"{bid}_imgerr" in ss:
+            st.error(ss.pop(f"{bid}_imgerr"))
+    elif field == "size":
+        sizes = list(IMAGE_SIZES)
+        b["size"] = st.radio(
+            label, sizes, index=sizes.index(b.get("size", "m")), horizontal=True,
+            format_func=lambda k: IMAGE_SIZES[k][0], key=key, on_change=_focus, args=(bid,),
+        )
+    elif field == "lines":
+        b["lines"] = st.number_input(
+            label, min_value=0, max_value=20, value=int(b.get("lines") or 0),
+            key=key, help="0이면 기본값", on_change=_focus, args=(bid,),
+        )
+    elif field == "items" and b["type"] == "multiple_choice":
+        _mc_items_editor(b, bid)
+    elif field == "items" and b["type"] == "ox":
+        _ox_items_editor(b, bid)
+    elif field in ("body", "items", "rows"):
+        height = 150 if field == "body" and b["type"] in ("reading", "text") else 100
+        changed = _content_changed if field in _CONTENT_FIELDS and b["type"] in _ANSWER_TYPES else _focus
+        _store(b, field, st.text_area(label, value=_text_value(b, field), key=key, height=height,
+                                      on_change=changed, args=(bid,)))
+        if field == "body" and b["type"] == "fill_blank":
+            st.button("＋ 빈칸 넣기 ([[정답]])", key=f"{bid}_addblank", on_click=_append_blank, args=(bid,))
+    else:
+        _store(b, field, st.text_input(label, value=_text_value(b, field), key=key, on_change=_focus, args=(bid,)))
+
+
+def block_list() -> None:
+    """1문항 집중 편집 패널: 왼쪽 학습지에서 고른 1개 문항만 깔끔하게 보여 주고, 나머지는 목차·접이식으로 정돈한다."""
+    ws = ss.ws
+    blocks = ws["blocks"]
+    if not blocks:
+        st.info("아직 내용이 없어요. 아래에서 넣을 것을 골라 ＋ 추가를 누르거나, '📝 제목·목표' 탭에서 **✨ AI로 내용 채우기**를 해 보세요.")
+    else:
+        idx = _selected_block_index()
+        assert idx is not None
+        b = blocks[idx]
         bid = b["_id"]
-        snip = _snippet(b)
-        mark = " ✨" if f"{bid}_sugg" in ss else ""
-        with st.expander(f"{i + 1}. {TYPE_LABEL[b['type']]}" + (f" · {snip}" if snip else "") + mark,
-                         expanded=(bid == ss.open_id), key=f"{bid}_exp{ss.get('exp_rev', 0)}"):
-            _ai_help(b, bid)
-            for field, label in FIELDS[b["type"]]:
-                key = f"{bid}_{field}"
-                if field == "diagram":
-                    _diagram_editor(b, bid)
-                elif field == "figure":
-                    _figure_editor(b, bid)
-                elif field == "image":
-                    if b.get("image"):
-                        st.image(images.data_uri_bytes(b["image"]), width=220)
-                        st.button("그림 빼기", key=f"{bid}_imgclr", on_click=_clear_image, args=(bid,))
-                    st.file_uploader(
-                        "그림 파일 넣기 (사진·그림)" if not b.get("image") else "다른 그림으로 바꾸기", type=images.ACCEPT,
-                        key=f"{bid}_imgup", on_change=_set_image, args=(bid,),
-                    )
-                    if f"{bid}_imgerr" in ss:
-                        st.error(ss.pop(f"{bid}_imgerr"))
-                elif field == "size":
-                    sizes = list(IMAGE_SIZES)
-                    b["size"] = st.radio(
-                        label, sizes, index=sizes.index(b.get("size", "m")), horizontal=True,
-                        format_func=lambda k: IMAGE_SIZES[k][0], key=key, on_change=_focus, args=(bid,),
-                    )
-                elif field == "lines":
-                    b["lines"] = st.number_input(
-                        label, min_value=0, max_value=20, value=int(b.get("lines") or 0),
-                        key=key, help="0이면 기본값", on_change=_focus, args=(bid,),
-                    )
-                elif field in ("body", "items", "rows"):
-                    height = 150 if field == "body" and b["type"] in ("reading", "text") else 100
-                    changed = _content_changed if field in _CONTENT_FIELDS and b["type"] in _ANSWER_TYPES else _focus
-                    _store(b, field, st.text_area(label, value=_text_value(b, field), key=key, height=height,
-                                                  on_change=changed, args=(bid,)))
+        q_num = sum(1 for x in blocks[: idx + 1] if x["type"] in QUESTION_TYPES) if b["type"] in QUESTION_TYPES else 0
+        q_total = sum(1 for x in blocks if x["type"] in QUESTION_TYPES)
+        head_text = (f"<b>{q_num}번 문항</b> · {TYPE_LABEL[b['type']]}"
+                     if q_num else f"<b>{idx + 1}번째 칸</b> · {TYPE_LABEL[b['type']]}")
+
+        # 상단 이전/다음 내비게이션
+        n1, n2, n3 = st.columns([1.2, 2.3, 1.2], vertical_alignment="center")
+        n1.button("◀ 이전", key="nav_prev", disabled=idx == 0, width="stretch",
+                  on_click=_select_block, args=(blocks[idx - 1]["_id"],) if idx > 0 else (bid,))
+        n2.markdown(f"<div style='text-align:center;font-size:13.5px;line-height:1.3'>{head_text}"
+                    f"<div style='font-size:11.5px;color:#64748b'>{idx + 1} / {len(blocks)}칸</div></div>",
+                    unsafe_allow_html=True)
+        n3.button("다음 ▶", key="nav_next", disabled=idx >= len(blocks) - 1, width="stretch",
+                  on_click=_select_block, args=(blocks[idx + 1]["_id"],) if idx < len(blocks) - 1 else (bid,))
+
+        # 접이식 전체 목차 (한 번 눌러 원하는 문항으로 점프)
+        with st.expander(f"☰ 전체 목차 ({len(blocks)}칸 · 문항 {q_total}개) — 눌러서 이동", expanded=False):
+            q_seen = 0
+            for j, blk in enumerate(blocks):
+                if blk["type"] in QUESTION_TYPES:
+                    q_seen += 1
+                    tag = f"{q_seen}번 {TYPE_LABEL[blk['type']]}"
                 else:
-                    _store(b, field, st.text_input(label, value=_text_value(b, field), key=key, on_change=_focus, args=(bid,)))
-            with st.expander("종류 바꾸기", expanded=False):
-                b["type"] = st.selectbox(
-                    "이 칸의 종류", list(BLOCK_TYPES), index=list(BLOCK_TYPES).index(b["type"]),
-                    format_func=lambda k: f"{TYPE_LABEL[k]} — {BLOCK_TYPES[k][1]}",
-                    key=f"{bid}_type", on_change=_focus, args=(bid,), label_visibility="collapsed",
-                )
+                    tag = TYPE_LABEL[blk["type"]]
+                snip = _snippet(blk)
+                label = f"{'▶ ' if j == idx else ''}{tag}" + (f" · {snip}" if snip else "")
+                st.button(label, key=f"toc_{blk['_id']}", width="stretch",
+                          type="primary" if j == idx else "secondary",
+                          on_click=_select_block, args=(blk["_id"],))
+
+        # 1구역: AI 빠른 수정 카드 (바로 노출)
+        _ai_help(b, bid)
+
+        # 2구역: 핵심 글·보기(또는 도식/그림 블록의 주 내용)
+        all_fields = FIELDS[b["type"]]
+        ans_fields = [(f, lab) for f, lab in all_fields if f in ("answer", "solution", "lines")]
+        fig_fields = [(f, lab) for f, lab in all_fields if f == "figure"]
+        core_fields = [(f, lab) for f, lab in all_fields if f not in ("answer", "solution", "lines", "figure")]
+        for field, label in core_fields:
+            _render_field(b, bid, field, label)
+
+        # 3구역: 접이식 보조 설정 (정답·해설 / 그림 / 종류·순서·삭제)
+        if ans_fields:
+            auto_tag = " · 자동 맞춤 켜짐" if ss.get("auto_answer", True) and b["type"] in _ANSWER_TYPES else ""
+            with st.expander(f"✅ 정답 · 해설 · 답 칸{auto_tag}", expanded=False):
+                for field, label in ans_fields:
+                    _render_field(b, bid, field, label)
+        if fig_fields:
+            fig_kind = diagrams.KINDS[b["figure"]["kind"]][0] if b.get("figure") and b["figure"].get("kind") in diagrams.KINDS else ""
+            fig_title = f"🖼️ 이 문항의 그림 · {fig_kind}" if fig_kind else "🖼️ 이 문항의 그림 (없음)"
+            with st.expander(fig_title, expanded=False):
+                for field, label in fig_fields:
+                    _render_field(b, bid, field, label)
+
+        with st.expander("🔁 문항 종류 바꾸기 · 순서 · 삭제", expanded=False):
+            b["type"] = st.selectbox(
+                "이 칸의 종류", list(BLOCK_TYPES), index=list(BLOCK_TYPES).index(b["type"]),
+                format_func=lambda k: f"{TYPE_LABEL[k]} — {BLOCK_TYPES[k][1]}",
+                key=f"{bid}_type", on_change=_focus, args=(bid,), label_visibility="collapsed",
+            )
             c1, c2, c3, c4 = st.columns(4)
-            c1.button("▲ 위로", key=f"{bid}_up", on_click=_move, args=(i, -1), disabled=i == 0, width="stretch")
-            c2.button("▼ 아래로", key=f"{bid}_down", on_click=_move, args=(i, 1), disabled=i == len(ws["blocks"]) - 1, width="stretch")
-            c3.button("복사", key=f"{bid}_copy", on_click=_copy, args=(i,), width="stretch")
-            c4.button("🗑 삭제", key=f"{bid}_del", on_click=_delete, args=(i,), width="stretch")
+            c1.button("▲ 위로", key=f"{bid}_up", on_click=_move, args=(idx, -1), disabled=idx == 0, width="stretch")
+            c2.button("▼ 아래로", key=f"{bid}_down", on_click=_move, args=(idx, 1), disabled=idx == len(blocks) - 1, width="stretch")
+            c3.button("복사", key=f"{bid}_copy", on_click=_copy, args=(idx,), width="stretch")
+            c4.button("🗑 삭제", key=f"{bid}_del", on_click=_delete, args=(idx,), width="stretch")
 
     with st.container(border=True):
-        st.markdown("**＋ 새 칸 넣기**")
+        st.markdown("**＋ 새 문항·칸 추가**")
         c1, c2 = st.columns([3, 1])
         kind = c1.selectbox(
             "넣을 것", list(BLOCK_TYPES), format_func=lambda k: f"{TYPE_LABEL[k]} — {BLOCK_TYPES[k][1]}",
@@ -2170,7 +2384,7 @@ def tool_reference() -> None:
 # =====================================================================
 # 학습지 위에서 바로 고치기: 미리보기 안의 도구 막대·끌어서 옮기기 (render(edit=True)의 edit.html.j2)
 # =====================================================================
-RESULT_TABS = ["✏️ 내용 고치기", "🎨 인쇄 디자인", "📝 제목·목표", "🛠 더 많은 설정"]
+RESULT_TABS = ["✏️ 문항", "🎨 디자인", "📝 제목", "⚙️ 설정"]
 PREVIEW_H = 1150
 # 미리보기 틀(iframe)을 만들고, 그 안의 편집 도구가 보낸 신호를 앱으로 넘긴다. 틀은 sandbox라 앱 화면에 손대지 못한다.
 # 학습지 HTML은 render()가 만든 것이라 모든 글이 이스케이프되어 있다.
@@ -2179,7 +2393,7 @@ export default function (component) {
   const { data, parentElement, setTriggerValue } = component;
   let s = parentElement.__hj;
   if (!s) {
-    s = parentElement.__hj = { y: 0, v: null };
+    s = parentElement.__hj = { y: 0, v: null, sel: -1 };
     s.frame = document.createElement("iframe");
     s.frame.setAttribute("sandbox", "allow-scripts allow-modals allow-popups allow-downloads");
     s.frame.setAttribute("title", "학습지 미리보기");
@@ -2195,6 +2409,8 @@ export default function (component) {
       if (m.action === "ready") {
         s.frame.contentWindow.postMessage({ hanjang: "fields", fields: s.fields }, "*");
         s.frame.contentWindow.postMessage({ hanjang: "scrollTo", y: s.y }, "*");
+        s.frame.contentWindow.postMessage({ hanjang: "select", i: s.sel, scroll: !!s.scrollSel }, "*");
+        s.scrollSel = false;
         return;
       }
       s.send("action", { action: String(m.action), i: m.i, to: m.to, after: !!m.after, n: m.n,
@@ -2204,15 +2420,25 @@ export default function (component) {
     s.listening = true;
   }
   s.fields = data.fields;
+  const nextSel = typeof data.selected === "number" ? data.selected : -1;
+  const selChanged = nextSel !== s.sel;
+  s.sel = nextSel;
+  s.scrollSel = !!data.scrollSelected;
   s.frame.style.height = data.height + "px";
-  if (s.v !== data.v) { s.v = data.v; s.frame.srcdoc = data.html; }
+  if (s.v !== data.v) {
+    s.v = data.v;
+    s.frame.srcdoc = data.html;
+  } else if (selChanged || s.scrollSel) {
+    try { s.frame.contentWindow.postMessage({ hanjang: "select", i: s.sel, scroll: s.scrollSel }, "*"); } catch (_) {}
+    s.scrollSel = false;
+  }
   return () => { window.removeEventListener("message", s.onmsg); s.listening = false; };
 }
 """
 _preview_component = st.components.v2.component("hanjang_preview", js=_PREVIEW_JS)
 _EDIT_MSG = {"text": "고쳤어요. ↩ 되돌리기로 되돌릴 수 있어요.", "lines": "답 칸 크기를 바꿨어요.",
              "up": "한 칸 위로 옮겼어요.", "down": "한 칸 아래로 옮겼어요.", "move": "옮겼어요. 번호는 저절로 다시 매겨져요.",
-             "delete": "뺐어요. ↩ 되돌리기로 살릴 수 있어요.", "edit": "왼쪽 '내용 고치기'에 그 칸을 펼쳤어요."}
+             "delete": "뺐어요. ↩ 되돌리기로 살릴 수 있어요.", "edit": "오른쪽 '문항 고치기'에 이 칸을 열었어요."}
 
 
 _INLINE_SKIP = {"diagram", "figure", "image", "size", "lines"}
@@ -2286,13 +2512,13 @@ def _preview_action(a: dict) -> str:
         _snapshot()
         blocks[i]["lines"] = n
         _forget_widgets(bid)
-    elif act in ("edit", "ai"):
+    elif act in ("select", "edit", "ai"):
         ss.open_id = bid
-        ss.exp_rev = ss.get("exp_rev", 0) + 1  # 펼침 칸을 새로 만들어 이 칸만 펼쳐지게 (이미 그려진 칸은 expanded를 무시한다)
         ss.res_tab = RESULT_TABS[0]
-        ss.scroll_to = f"{bid}_exp{ss.exp_rev}"
         if act == "ai":
             ss.ai_pending = bid
+            return ""
+        if act == "select":
             return ""
     else:
         return ""
@@ -2306,12 +2532,8 @@ def _per_page() -> int:
 def preview_editor(ws: Worksheet) -> None:
     if "preview_msg" in ss:
         st.toast(ss.pop("preview_msg"))
-    if target := ss.pop("scroll_to", None):  # ✏️ 고치기: 왼쪽에 펼친 칸이 보이게
-        st.html(f"<script>setTimeout(() => document.querySelector('.st-key-{target}')"
-                "?.scrollIntoView({behavior: 'smooth', block: 'start'}), 400);</script>", unsafe_allow_javascript=True)
-    c1, c2 = st.columns([3, 1], vertical_alignment="center")
-    c1.caption("학습지 위 칸에 마우스를 올리면 도구가 나와요 · **두 번 누르면** 그 자리에서 고쳐요 · **⋮⋮ 옮기기**로 순서를, "
-               "답 칸 아래 **↕** 를 끌어 크기를 바꿔요 · Ctrl+Z 되돌리기")
+    c1, c2 = st.columns([2.9, 1.15], vertical_alignment="center")
+    c1.caption("👆 **문제를 누르면** 오른쪽에 그 문제만 열려요 · **두 번 누르면** 종이 위에서 바로 고쳐요 · **⋮⋮** 끌어 순서 이동 · Ctrl+Z 되돌리기")
     hist = ss.get("ws_hist") or []
     if c2.button("↩ 되돌리기", width="stretch", key="undo_btn", help=f"되돌릴 수 있는 것 {len(hist)}개"):
         ss.preview_msg = "되돌렸어요." if _undo() else "되돌릴 것이 없어요."
@@ -2319,9 +2541,15 @@ def preview_editor(ws: Worksheet) -> None:
     html = render(ws, level=level, footer=footer, theme=current_theme(), show_answers=show_answers,
                   form=current_form(), edit=True, per_page=_per_page(), decoration=current_decoration())
     fields = _edit_data(ws)
+    sel_idx = _selected_block_index()
+    scroll_sel = bool(ss.pop("preview_scroll_sel", False))
     version = hashlib.md5((html + json.dumps(fields, ensure_ascii=False)).encode("utf-8")).hexdigest()
-    res = _preview_component(key="preview", data={"html": html, "v": version, "height": PREVIEW_H, "fields": fields},
-                             on_action_change=lambda: None)
+    res = _preview_component(
+        key="preview",
+        data={"html": html, "v": version, "height": PREVIEW_H, "fields": fields,
+              "selected": sel_idx if sel_idx is not None else -1, "scrollSelected": scroll_sel},
+        on_action_change=lambda: None,
+    )
     action = getattr(res, "action", None)
     if isinstance(action, dict):
         msg = _preview_action(action)
@@ -2574,14 +2802,14 @@ def page_result() -> None:
                       on_click=_art_go, args=(4 if ready else ss.get("art_step", 1),))
             st.button("이미 그림이 있어요 → 바로 올리기", key="art_start_upload", on_click=_art_go, args=(3,))
     with main_area:
-        left, right = st.columns([1, 1.25], gap="large")
-    with right:
-        preview_editor(ws)  # 미리보기에서 옮기기·빼기를 하면 여기서 바꾸고 다시 그린다
+        canvas_col, edit_col = st.columns([1.35, 1.0], gap="large")
+    with canvas_col:
+        preview_editor(ws)  # 왼쪽에 학습지 미리보기를 크게 띄우고, 클릭·옮기기·빼기를 바로 반영한다
     if (bid := ss.pop("ai_pending", None)) and (b := next((x for x in ss.ws["blocks"] if x["_id"] == bid), None)):
-        with left:
-            _ask_ai(b, bid, llm.REVISE_ACTIONS["another"][1])  # 추천안이 왼쪽 그 칸에 뜬다
-    left_panel = left.container()
-    with left_panel:
+        with edit_col:
+            _ask_ai(b, bid, llm.REVISE_ACTIONS["another"][1])  # 추천안이 오른쪽 집중 편집 카드에 뜬다
+    edit_panel = edit_col.container()
+    with edit_panel:
         tabs = st.tabs(RESULT_TABS, key="res_tab", on_change="rerun")
         with tabs[0]:
             block_list()
@@ -2589,7 +2817,7 @@ def page_result() -> None:
             with st.expander("📄 내 학습지 양식에 넣기" + (" — 사용 중" if ss.get("form") else ""), expanded=bool(ss.get("form"))):
                 form_panel()
             st.markdown("##### 🎨 인쇄 디자인 — 문제 내용은 바뀌지 않아요")
-            st.caption("눌러서 고르면 오른쪽 학습지에 바로 적용돼요."
+            st.caption("눌러서 고르면 왼쪽 학습지에 바로 적용돼요."
                        + (" 양식을 쓰는 동안에는 문제 번호·소제목·글꼴 모양에만 쓰여요." if ss.get("form") else ""))
             theme_gallery(cols_n=2, height=300)
         with tabs[2]:
@@ -2608,8 +2836,8 @@ def page_result() -> None:
                                  format_func=LEVEL_CHOICES.get, on_change=_sync, args=("doc_level", "w_level_r"))
             with st.expander("모양 세부 조정·저장"):
                 style_editor()
-    if pending := ss.pop("answer_pending", None):  # 왼쪽 편집기가 고친 글을 저장한 뒤에 정답·해설을 다시 맞춘다
-        with left:
+    if pending := ss.pop("answer_pending", None):  # 오른쪽 편집기가 고친 글을 저장한 뒤에 정답·해설을 다시 맞춘다
+        with edit_col:
             _refresh_answers(pending)
         st.rerun()
 
