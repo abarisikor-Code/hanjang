@@ -45,7 +45,7 @@ KINDS: dict[str, tuple[str, str, dict]] = {
     "pictograph": ("그림그래프", "그림그래프. labels(항목 이름), values(수), emoji(그림 하나, 예: 🙂), big(큰 그림 하나가 나타내는 수, 기본 10), "
                    "unit(단위, 예: 명). 작은 그림 하나는 1(또는 big이 100이면 10)",
                    {"labels": ["가", "나", "다"], "values": [23, 15, 31], "emoji": "🙂", "big": 10, "unit": "명"}),
-    "base_ten": ("수 모형", "자릿값. 999까지의 수만 그린다(천 이상 큰 수에는 쓰지 않는다). hundreds(백 모형 0~9), tens(십 모형 0~9), ones(일 모형 0~9)", {"hundreds": 1, "tens": 3, "ones": 5}),
+    "base_ten": ("수 모형", "자릿값. 999까지의 수만 그린다(천 이상 큰 수에는 쓰지 않는다). hundreds(백 모형 0~9), tens(십 모형 0~18), ones(일 모형 0~18 — 10 이상은 받아올림하기 전 모습을 보일 때만)", {"hundreds": 1, "tens": 3, "ones": 5}),
     # ----- 과학 -----
     "thermometer": ("온도계", "과학 온도 재기. min·max(눈금 범위), step(숫자 쓰는 간격), value(가리키는 온도), unit(기본 °C), "
                     "show_reading(true면 옆에 '25 °C'를 적고, false면 □로 가린다 — 온도를 읽는 문제는 false)",
@@ -378,7 +378,7 @@ def normalize(spec) -> dict:
         return {"kind": kind, "labels": labels[:n], "values": [int(max(0, min(v, big * 9 + big - 1))) for v in values[:n]],
                 "emoji": d.get("emoji").strip() if _is_emoji(d.get("emoji")) else "🙂", "big": big, "unit": str(d.get("unit") or "")[:6]}
     if kind == "base_ten":
-        return {"kind": kind, "hundreds": _int(d["hundreds"], 0, 9, 1), "tens": _int(d["tens"], 0, 9, 3), "ones": _int(d["ones"], 0, 9, 5)}
+        return {"kind": kind, "hundreds": _int(d["hundreds"], 0, 9, 1), "tens": _int(d["tens"], 0, 18, 3), "ones": _int(d["ones"], 0, 18, 5)}
     if kind in ("thermometer", "cylinder"):
         value = _lead_num(spec.get("value"))  # 가리키는 값이 없으면 예시 값(25·60)을 그리지 않는다 — 정답과 어긋난다
         if value is None:

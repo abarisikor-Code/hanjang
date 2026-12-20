@@ -221,6 +221,10 @@ tr { break-inside: avoid; }
 
 .check-table .c { width: 15mm; }
 .check-table th:not(:first-child) { width: 15mm; text-align: center; font-size: .85em; }
+/* 작은 꾸미기 (A 칭찬 도장 자리 · B 별점 스스로 점검 · C 응원 한마디): 새 꾸밈(modern·classroom·stripe)에서만 보인다 */
+.ws-stamp { display: none; }
+.ws-cheer { display: none; column-span: all; }
+.check-table .rf-star { display: none; }
 
 /* ===== 테마: 한눈에 달라 보이는 모양들 ===== */
 .emoji, .deco-icons h2.sec::before { font-family: "Noto Emoji", "Segoe UI Emoji", "Apple Color Emoji", sans-serif; }
@@ -609,6 +613,32 @@ body:is(.st-modern, .st-classroom, .st-stripe) { color: var(--c-ink); }
 }
 :is(.st-modern, .st-classroom, .st-stripe).wt-test .sheet:not(.illustrated) .ws-score i { border-bottom: 1pt solid var(--c-main); height: 6.2mm; }
 
+/* 작은 꾸미기: 도장 자리는 평가의 점수 칸처럼 머리말 오른쪽 칸에, 별점은 세 칸 대신, 응원 한마디는 본문 끝에.
+   흑백 인쇄에서도 보이도록 선·글자만 쓰고 넓은 칠은 하지 않는다. */
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .ws-header.has-stamp {
+  display: grid; grid-template-columns: 1fr auto; column-gap: 4mm; align-items: stretch;
+}
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .ws-header.has-stamp > .ws-stamp {
+  display: flex; grid-column: 2; grid-row: 1 / span 3; align-items: center; justify-content: center; width: 24mm;
+}
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .ws-stamp span {
+  display: flex; align-items: center; justify-content: center; width: 19mm; height: 19mm; border-radius: 50%;
+  border: .9pt dashed var(--c-main); color: var(--c-main); font-size: .68em; font-weight: 700; text-align: center; line-height: 1.2;
+}
+:is(.st-modern, .st-classroom, .st-stripe) :is(.sheet:not(.illustrated), .form-box:not(.df)) .check-table .rf-lv { display: none; }
+:is(.st-modern, .st-classroom, .st-stripe) :is(.sheet:not(.illustrated), .form-box:not(.df)) .check-table .rf-star {
+  display: table-cell; width: 34mm; text-align: center; color: var(--c-main); white-space: nowrap;
+}
+:is(.st-modern, .st-classroom, .st-stripe) :is(.sheet:not(.illustrated), .form-box:not(.df)) .check-table td.rf-star { font-size: 1.35em; letter-spacing: 1.6mm; }
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .ws-cheer {
+  display: flex; align-items: center; justify-content: center; gap: 3mm; margin: calc(6mm * var(--gap)) 0 0;
+  color: var(--c-main); font-weight: 700; font-size: .95em; break-inside: avoid;
+}
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .ws-cheer::before,
+:is(.st-modern, .st-classroom, .st-stripe) .sheet:not(.illustrated) .ws-cheer::after {
+  content: ""; flex: 1; max-width: 35mm; border-top: .9pt dotted currentColor;
+}
+
 /* ----- 시안 A: 교과서 모던 (st-modern) ----- */
 .st-modern .sheet:not(.illustrated) .ws-header {
   border: 1.1pt solid var(--c-border); border-radius: 3mm; overflow: hidden; padding: 0; background: #fff;
@@ -626,6 +656,11 @@ body:is(.st-modern, .st-classroom, .st-stripe) { color: var(--c-ink); }
   padding: 1.6mm 4.5mm 2.2mm; border-top: .7pt solid var(--c-border-soft); background: var(--c-tint); font-size: .88em;
 }
 .st-modern.wt-test .sheet:not(.illustrated) .ws-header { padding: 0; grid-template-columns: 1fr 27mm; column-gap: 0; }
+.st-modern .sheet:not(.illustrated) .ws-header.has-stamp { column-gap: 0; }
+.st-modern .sheet:not(.illustrated) .ws-header.has-stamp > .ws-meta { grid-column: 1 / -1; }
+.st-modern .sheet:not(.illustrated) .ws-header.has-stamp > .ws-title { grid-column: 1; grid-row: 2; }
+.st-modern .sheet:not(.illustrated) .ws-header.has-stamp > .ws-student { grid-column: 1; grid-row: 3; }
+.st-modern .sheet:not(.illustrated) .ws-header.has-stamp > .ws-stamp { grid-row: 2 / span 2; border-left: .7pt solid var(--c-border-soft); padding: 1.5mm 0; }
 .st-modern.wt-test .sheet:not(.illustrated) .ws-header > .ws-meta { grid-column: 1 / -1; }
 .st-modern.wt-test .sheet:not(.illustrated) .ws-header > .ws-title { grid-column: 1; grid-row: 2; padding: 2.4mm 4mm 1.8mm; }
 .st-modern.wt-test .sheet:not(.illustrated) .ws-header > .ws-student { grid-column: 1; grid-row: 3; justify-content: flex-start; gap: 4mm; padding: 1.5mm 4mm; }

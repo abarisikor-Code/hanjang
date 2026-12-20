@@ -163,9 +163,9 @@
 <section class="blk reflection"{{ ed }}>
   <span class="tag">{{ b.title or "스스로 점검하기" }}</span>
   <table class="check-table">
-    <thead><tr><th>점검 내용</th><th>잘함</th><th>보통</th><th>노력 필요</th></tr></thead>
+    <thead><tr><th>점검 내용</th><th class="rf-lv">잘함</th><th class="rf-lv">보통</th><th class="rf-lv">노력 필요</th><th class="rf-star">별을 색칠해요</th></tr></thead>
     <tbody>
-    {% for it in b.items %}<tr><td>{{ it|inline }}</td><td class="c"></td><td class="c"></td><td class="c"></td></tr>{% endfor %}
+    {% for it in b.items %}<tr><td>{{ it|inline }}</td><td class="c rf-lv"></td><td class="c rf-lv"></td><td class="c rf-lv"></td><td class="rf-star">☆☆☆</td></tr>{% endfor %}
     </tbody>
   </table>
 </section>

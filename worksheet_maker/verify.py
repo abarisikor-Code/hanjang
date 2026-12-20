@@ -401,9 +401,73 @@ def missing_sources(ws: Worksheet) -> list[tuple[int, str]]:
                 if m and not (here & kinds) and not ("\n" in b.body.strip() and kinds & {"reading", "text", "quote"}):
                     found.append((num, f"'{m.group(0)}'를 가리키는데 학습지에 그 자료가 없어요"))
                     break
-        seen.add(b.type)
+        if not _is_example(b):  # 풀이 예시 글은 설명이지 문제가 가리킬 자료가 아니다 (E03 '다음 이야기를 듣고')
+            seen.add(b.type)
         if b.type == "diagram" and b.diagram.get("kind") in _TEXT_KINDS:
             seen.add("text")
+    return found
+
+
+def _is_example(b) -> bool:
+    return b.type in ("text", "concept") and "예시" in (b.title or "")
+
+
+def example_leaks(ws: Worksheet) -> list[tuple[int, str]]:
+    """풀이 예시 글에 문제의 수와 정답이 함께 그대로 나온 문항 (E08: 예시 '삼십오만은 350000으로 써요' 뒤
+    '350000을 읽어 써 보세요'). 문제 글의 수(10 이상)가 예시에도 있고 정답(두 글자 이상)도 예시에 있어야 지적한다."""
+    from .render import CIRCLED
+
+    found, num, examples = [], 0, []
+    for b in ws.blocks:
+        if _is_example(b):
+            examples.append(" ".join([b.title, b.body, *b.items]))
+        if b.type not in QUESTION_TYPES:
+            continue
+        num += 1
+        if b.type not in ("short_answer", "fill_blank", "multiple_choice"):
+            continue
+        ans = b.answer_text().strip().lstrip(CIRCLED).strip()
+        key = re.sub(r"\s+", "", ans)
+        if len(key) < 2:
+            continue
+        asked = {x for x in _ints(re.sub(r"\[\[.*?\]\]", "", b.body)) if x >= 10} - _ints(ans)
+        for ex in examples:
+            if key in re.sub(r"\s+", "", ex) and asked & _ints(ex):
+                found.append((num, f"풀이 예시에 이 문제의 수와 정답({ans})이 그대로 나와요 — 예시나 문제의 수를 바꿔 주세요"))
+                break
+    return found
+
+
+_PLACE_VALUE = {"일": 1, "십": 10, "백": 100, "천": 1000, "만": 10**4, "십만": 10**5, "백만": 10**6, "천만": 10**7,
+                "억": 10**8, "십억": 10**9, "백억": 10**10, "천억": 10**11, "조": 10**12}
+_P = "(?:십만|백만|천만|십억|백억|천억|일|십|백|천|만|억|조)"
+_PLACE_LIST = re.compile(rf"(?<![가-힣])({_P}(?:\s*(?:,|와|과|및)\s*{_P})*)\s*(?:의\s*)?자리(?!\s*(?:수|까지의 수))")
+_PLACE_DIGIT = re.compile(rf"(?<![가-힣]){_P}\s*(?:의\s*)?자리\s*(?:의\s*)?숫자\s*(?:가|는|이|은)?\s*(\d{{2,}})(?!\d)")
+_DIGIT_COUNT = {"두": 2, "세": 3, "네": 4, "다섯": 5, "여섯": 6, "일곱": 7, "여덟": 8, "아홉": 9}
+_DIGIT_COUNT_RE = re.compile(r"(?<![가-힣])(두|세|네|다섯|여섯|일곱|여덟|아홉)\s*자리\s*(?:의\s*)?수")
+
+
+def place_value_issues(ws: Worksheet) -> list[tuple[int, str]]:
+    """자릿값 말이 틀린 문항 (E08): '만의 자리 숫자가 35'(한 자리 숫자는 0~9 하나), '다섯 자리 수…십만 자리부터',
+    '62300과 59800의 십만 자리'(두 수에는 십만의 자리가 없다). 문제·보기·정답·해설을 함께 본다."""
+    found, num = [], 0
+    for b in ws.blocks:
+        if b.type not in QUESTION_TYPES:
+            continue
+        num += 1
+        text = " ".join([b.title, re.sub(r"\[\[(.*?)\]\]", r"\1", b.body), *b.items, b.answer_text(), b.solution])
+        places = [_PLACE_VALUE[p] for m in _PLACE_LIST.finditer(text) for p in re.findall(_P, m.group(1))]
+        m = _PLACE_DIGIT.search(text)
+        if m:
+            found.append((num, f"'{m.group(0)}' — 한 자리의 숫자는 0~9 하나예요. 자릿값 말을 바르게 고쳐 주세요"))
+            continue
+        counts = [_DIGIT_COUNT[w] for w in _DIGIT_COUNT_RE.findall(text)]
+        if counts and places and max(places) >= 10 ** max(counts):
+            found.append((num, f"{max(counts)}자리 수에는 없는 자리를 말해요 — 가장 높은 자리를 바르게 고쳐 주세요"))
+            continue
+        numbers = _ints(text)
+        if places and numbers and max(numbers) >= 100 and max(places) > max(numbers):
+            found.append((num, f"문항의 수({max(numbers)})에는 없는 높은 자리를 말해요 — 자릿값 말을 바르게 고쳐 주세요"))
     return found
 
 
@@ -693,6 +757,17 @@ def check_number_words(ws: Worksheet) -> list[str]:
             if want is not None and int(b.answer.replace(",", "")) != want:
                 notes.append(f"{num}번 정답 {b.answer.strip()} → {want}")
                 b.answer = str(want)
+                b.solution = f"'{quoted[0]}'을 숫자로 쓰면 {want:,}입니다."
+        if (b.type == "multiple_choice" and len(quoted) == 1 and not numbers
+                and not re.search(r"잘못|틀리게|옳지|바르지|아닌", body)):  # ''오십만 삼천이백'을 바르게 나타낸 수' (E08)
+            want = korean_to_int(quoted[0])
+            vals = [int(o) if re.fullmatch(r"\d+", o) else None
+                    for o in (re.sub(r"[,\s]", "", _option_text(x)) for x in b.items)]
+            hits = [i for i, v in enumerate(vals) if v == want]
+            cur = CIRCLED.index(b.answer.strip()[0]) if b.answer.strip()[:1] in CIRCLED else -1
+            if want is not None and all(v is not None for v in vals) and len(hits) == 1 and hits[0] != cur:
+                notes.append(f"{num}번 정답 → {CIRCLED[hits[0]]}")
+                b.answer = f"{CIRCLED[hits[0]]} {_option_text(b.items[hits[0]])}"
                 b.solution = f"'{quoted[0]}'을 숫자로 쓰면 {want:,}입니다."
         if b.type == "multiple_choice" and re.search(r"읽은|읽기|읽는", body) and len(numbers) == 1:
             if re.search(r'잘못|틀리게|옳지|바르지|아닌', body):

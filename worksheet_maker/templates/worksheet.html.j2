@@ -68,7 +68,7 @@ html, body { background: #fff; overflow: hidden; }
 <div class="illustration-hero art-size-{{ decoration.size }}" aria-hidden="true"><img src="{{ decoration.image }}" alt=""></div>
 {% endif %}
 
-<header class="ws-header">
+<header class="ws-header{% if ws.kind != "test" %} has-stamp{% endif %}">
   <div class="ws-meta">
     <span>{{ ws.subject }}{% if ws.subject and ws.unit %} · {% endif %}{{ ws.unit }}</span>
     {% if ws.lesson %}<span class="ws-lesson">{{ ws.lesson }}</span>{% endif %}
@@ -80,7 +80,8 @@ html, body { background: #fff; overflow: hidden; }
     <span><i class="fill"></i>번</span>
     <span>이름 <i class="fill name"></i></span>
   </div>
-  {% if ws.kind == "test" %}<div class="ws-score"><span>점수</span><i></i><span>/ 100</span></div>{% endif %}
+  {% if ws.kind == "test" %}<div class="ws-score"><span>점수</span><i></i><span>/ 100</span></div>
+  {% else %}<div class="ws-stamp" aria-hidden="true"><span>참 잘했어요</span></div>{% endif %}
 </header>
 
 {% if ws.goals and ws.kind != "test" %}
@@ -92,6 +93,7 @@ html, body { background: #fff; overflow: hidden; }
 
 <div class="ws-body">
 {% include "blocks.html.j2" %}
+<p class="ws-cheer" aria-hidden="true">끝까지 풀어 낸 나, 정말 멋져요! 🌟</p>
 </div>
 
 </main>
@@ -246,6 +248,8 @@ document.addEventListener("DOMContentLoaded", function () {  // 아래 hanjang-d
     });
     var items = Array.prototype.slice.call(body.children);
     items.forEach(function (el) { el.classList.remove("pg-break"); el.style.paddingBottom = ""; });
+    // 본문 끝 응원 한마디는 앞 블록에 붙여 잰다 — 홀로 새 쪽으로 넘어가지 않게
+    var tail = items.length > 1 && items[items.length - 1].classList.contains("ws-cheer") ? items.pop() : null;
     if (!items.length) return;
     if ((parseInt(getComputedStyle(body).columnCount, 10) || 1) > 1) {
       // 2단(단원평가지): 높이로 짤 수 없고 2단 안의 쪽 나눔은 인쇄에서 무시되므로, 문제 PER_PAGE개마다 2단 상자를 새로 연다
@@ -279,6 +283,7 @@ document.addEventListener("DOMContentLoaded", function () {  // 아래 hanjang-d
     var tops = items.map(function (el) { return el.offsetTop; });
     var heights = items.map(function (el, k) {
       if (k + 1 < items.length) return tops[k + 1] - tops[k];
+      if (tail) return tail.offsetTop + tail.offsetHeight + (parseFloat(getComputedStyle(tail).marginBottom) || 0) - tops[k];
       return el.offsetHeight + (parseFloat(getComputedStyle(el).marginBottom) || 0);
     });
     function isQ(k) { return items[k].classList.contains("q"); }

@@ -20,6 +20,9 @@ def program_issues(ws: Worksheet, subject: str) -> list[dict]:
     found += [("material", n, note) for n, note in verify.figure_issues(ws)]
     if "영어" in subject:
         found += [("leakage", n, note) for n, note in verify.answer_shown(ws)]
+    found += [("leakage", n, note) for n, note in verify.example_leaks(ws)]
+    if "수학" in subject:
+        found += [("answer", n, note) for n, note in verify.place_value_issues(ws)]
     return [dict(category=cat, question=n, evidence=note, fix=fix) for cat, n, note in found]
 
 
