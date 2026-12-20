@@ -288,6 +288,85 @@ def drop_empty_tables(ws: Worksheet) -> None:
     ws.blocks = [b for b in ws.blocks if not (b.type == "table" and len([r for r in b.rows if any(c.strip() for c in r)]) < 2)]
 
 
+def _scene_leaked_answers(b) -> tuple[list[str], list[str]]:
+    """빈칸·단답 문항에서 그림 카드(scene) 이름표에 노출되면 안 되는 한국어·영어 정답 목록을 뽑는다."""
+    ko_ans: list[str] = []
+    en_ans: list[str] = []
+    text = f"{b.title} {b.body}"
+    if b.type == "fill_blank":
+        raws = [a.strip() for a in re.findall(r"\[\[(.*?)\]\]", b.body)]
+        for a in raws:
+            if re.fullmatch(r"[가-힣 ]{2,20}", a):
+                ko_ans.append(a)
+            elif re.fullmatch(r"[A-Za-z]{2,20}", a):
+                en_ans.append(a)
+        for m in re.finditer(r"([A-Za-z]*)\[\[([A-Za-z]{1,20})\]\]([A-Za-z]*)", b.body):
+            full = "".join(m.groups())
+            if re.fullmatch(r"[A-Za-z]{2,20}", full) and full not in en_ans:
+                en_ans.append(full)
+    elif b.type == "short_answer" and not re.search(r"중에서|중 |고르|찾아|어느 것|어떤 것|무엇인지", text):
+        a = b.answer_text().strip()
+        if re.fullmatch(r"[가-힣 ]{2,20}", a):
+            ko_ans.append(a)
+        elif re.fullmatch(r"[A-Za-z]{2,20}", a):
+            en_ans.append(a)
+    return ko_ans, en_ans
+
+
+def mask_scene_spec(spec: dict, b) -> tuple[dict, int]:
+    """그림 카드(scene) 이름표에 문항 정답이 그대로 적혀 있으면 이름표만 숨긴 복사본을 돌려준다.
+    이모지가 있는 카드는 이름표를 비워 그림만 보여 주고, 이모지가 없으면 '?'로 바꾼다."""
+    if not isinstance(spec, dict) or spec.get("kind") != "scene":
+        return spec, 0
+    labels = list(spec.get("labels") or [])
+    if not labels:
+        return spec, 0
+    ko_ans, en_ans = _scene_leaked_answers(b)
+    if not ko_ans and not en_ans:
+        return spec, 0
+    emojis = list(spec.get("emojis") or [])
+    masked = 0
+    for i, lab in enumerate(labels):
+        s = str(lab).strip()
+        if not s:
+            continue
+        leaked = any(a in s for a in ko_ans) or any(
+            re.search(rf"(?<![A-Za-z]){re.escape(w)}(?![A-Za-z])", s, re.I) for w in en_ans
+        )
+        if leaked:
+            has_emoji = i < len(emojis) and bool(str(emojis[i]).strip())
+            labels[i] = "" if has_emoji else "?"
+            masked += 1
+    if not masked:
+        return spec, 0
+    return {**spec, "labels": labels}, masked
+
+
+def mask_scene_answer_labels(ws: Worksheet) -> int:
+    """문항의 scene 그림(또는 바로 앞 scene 도식 블록) 이름표에 정답이 그대로 노출되면 자동으로 숨긴다."""
+    total = 0
+    last_diag = None
+    for b in ws.blocks:
+        if b.type == "diagram" and b.diagram:
+            last_diag = b
+            continue
+        if b.type not in QUESTION_TYPES:
+            continue
+        if b.figure:
+            new_fig, n = mask_scene_spec(b.figure, b)
+            if n:
+                b.figure = new_fig
+                total += n
+            last_diag = None
+        elif last_diag is not None:
+            new_diag, n = mask_scene_spec(last_diag.diagram, b)
+            if n:
+                last_diag.diagram = new_diag
+                total += n
+            last_diag = None
+    return total
+
+
 _TEXT_KINDS = frozenset({"dialogue", "comic"})  # 말풍선 대화·만화 그림은 '위 대화'의 자료이기도 하다
 _HIDE_KEY = {"cycle": "labels", "timeline": "events", "dialogue": "texts", "comic": "texts"}  # hide 번호가 가리는 목록
 

@@ -263,6 +263,31 @@ def _choice_list(v, name: str) -> list[str]:
     return out
 
 
+_WHOLE_BLANK = re.compile(
+    r"^\s*(?:\[\[\s*(?:blank|빈칸|_+|\?+)?\s*\]\]|\[?\s*blank\s*\]?)\s*[.!?]?\s*$",
+    re.I,
+)
+_INLINE_BLANK = re.compile(r"\[\[.*?\]\]|\[\s*blank\s*\]", re.I)
+
+
+def _clean_bubble_texts(texts: list[str], hide) -> tuple[list[str], list[int]]:
+    """말풍선·만화 글의 '[[blank]]'·'[[답]]' 표기를 빈 말풍선(hide)이나 밑줄 빈칸으로 정리한다.
+    AI가 0부터 세어 직전 정상 대사를 가린 실수(예: ['Hello!', '[[blank]]!'], hide=[1])도 함께 바로잡는다."""
+    hide_list = _steps(hide, len(texts))
+    cleaned: list[str] = []
+    for i, t in enumerate(texts):
+        if _WHOLE_BLANK.match(t):
+            step = i + 1
+            if i >= 1 and i in hide_list and step not in hide_list and not _WHOLE_BLANK.match(texts[i - 1]):
+                hide_list = [h for h in hide_list if h != i]
+            if step not in hide_list:
+                hide_list.append(step)
+            cleaned.append("")
+        else:
+            cleaned.append(_INLINE_BLANK.sub("______", t))
+    return cleaned, sorted(hide_list)
+
+
 def _trim_blank(texts: list[str], hide) -> list[str]:
     """끝의 빈 말은 뺀다. 단, 빈 말풍선으로 가린(hide) 줄은 학생이 쓸 자리이므로 남긴다."""
     keep = set(_steps(hide, len(texts)))
@@ -383,7 +408,7 @@ def normalize(spec) -> dict:
             return {}
         return {"kind": kind, "parts": parts, "show_light": _on(d.get("show_light"))}
     if kind == "cycle":
-        labels = _strs(spec.get("labels") if "labels" in spec else d["labels"], 6, 12)
+        labels = [_INLINE_BLANK.sub("□", x) for x in _strs(spec.get("labels") if "labels" in spec else d["labels"], 6, 12)]
         if len(labels) < 2:
             return {}
         raw = spec.get("emojis") if "labels" in spec else d["emojis"]
@@ -415,7 +440,7 @@ def normalize(spec) -> dict:
                 "compass": d.get("compass") not in (False, "false", 0, "0"), "scale_label": str(d.get("scale_label") or "")[:14]}
     if kind == "timeline":
         src = spec if ("events" in spec or "whens" in spec) else d
-        events = [e.strip() for e in _strs(src.get("events"), 8, 16)]
+        events = [_INLINE_BLANK.sub("□", e.strip()) for e in _strs(src.get("events"), 8, 16)]
         whens = _strs(src.get("whens"), 8, 10)
         n = min(len(events), len(whens)) if whens else len(events)
         if n < 2:
@@ -423,22 +448,26 @@ def normalize(spec) -> dict:
         return {"kind": kind, "events": events[:n], "whens": whens[:n] if whens else [""] * n, "hide": _steps(d.get("hide"), n)}
     if kind == "dialogue":
         src = spec if "texts" in spec else d
-        texts = _trim_blank([t.strip() for t in _strs(src.get("texts"), 4, 80)], d.get("hide"))
+        raw_texts = [t.strip() for t in _strs(src.get("texts"), 4, 80)]
+        texts, hide_list = _clean_bubble_texts(raw_texts, d.get("hide"))
+        texts = _trim_blank(texts, hide_list)
         if not texts:
             return {}
         raw, names = src.get("emojis") if isinstance(src.get("emojis"), list) else [], _strs(src.get("names"), 4, 8)
         return {"kind": kind, "texts": texts, "names": [names[i] if i < len(names) else "" for i in range(len(texts))],
                 "emojis": [raw[i].strip() if i < len(raw) and _is_emoji(raw[i]) else "🙂" for i in range(len(texts))],
-                "hide": _steps(d.get("hide"), len(texts))}
+                "hide": _steps(hide_list, len(texts))}
     if kind == "comic":
         src = spec if ("texts" in spec or "emojis" in spec) else d
-        texts = _trim_blank([t.strip() for t in _strs(src.get("texts"), 4, 40)], d.get("hide"))
+        raw_texts = [t.strip() for t in _strs(src.get("texts"), 4, 40)]
+        texts, hide_list = _clean_bubble_texts(raw_texts, d.get("hide"))
+        texts = _trim_blank(texts, hide_list)
         raw = src.get("emojis") if isinstance(src.get("emojis"), list) else []
         n = min(4, max(len(texts), len(raw)))
         if n < 2:
             return {}
         return {"kind": kind, "emojis": [_emoji_run(raw[i]) if i < len(raw) else "" for i in range(n)],
-                "texts": [texts[i] if i < len(texts) else "" for i in range(n)], "hide": _steps(d.get("hide"), n)}
+                "texts": [texts[i] if i < len(texts) else "" for i in range(n)], "hide": _steps(hide_list, n)}
     return {}
 
 

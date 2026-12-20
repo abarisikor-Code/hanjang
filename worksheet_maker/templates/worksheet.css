@@ -431,16 +431,16 @@ sup { font-size: .7em; line-height: 0; }
 
 /* 🧮 연습 문제: 격자에 촘촘히 */
 .drill-grid {
-  list-style: none; margin: 2.5mm 0 0 8mm; padding: 0;
-  display: grid; grid-template-columns: repeat(var(--cols, 2), 1fr); gap: 0 6mm;
+  list-style: none; margin: 2.5mm 0 0 4mm; padding: 0;
+  display: grid; grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr)); gap: 0 5mm;
 }
 .drill-grid li {
-  display: flex; align-items: center; gap: 1.5mm; min-height: calc(var(--line-h) * 1.15);
+  display: flex; align-items: center; gap: 1.5mm; min-width: 0; min-height: calc(var(--line-h) * 1.15);
   border-bottom: var(--b1) dotted #888; break-inside: avoid;
 }
 .d-no { font-size: .78em; color: #333; flex: 0 0 auto; }
-.d-q { white-space: nowrap; }
-.drill .blank { height: 1.4em; border: var(--b2) solid #111; border-radius: calc(var(--radius) * .3); vertical-align: middle; }
+.d-q { min-width: 0; word-break: keep-all; overflow-wrap: break-word; }
+.drill .blank { height: 1.4em; max-width: 100%; border: var(--b2) solid #111; border-radius: calc(var(--radius) * .3); vertical-align: middle; }
 .drill-score { text-align: right; font-size: .88em; margin: 2mm 0 0; font-weight: 500; }
 .drill-score .fill { display: inline-block; width: 12mm; border-bottom: var(--b2) solid #111; margin: 0 1mm; }
 .wt-drill .ws-body > .drill { padding-bottom: 2mm; border-bottom: var(--b3) solid #111; }

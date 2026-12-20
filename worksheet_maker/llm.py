@@ -644,6 +644,7 @@ def _postprocess(ws: Worksheet, grade: int = 0) -> Worksheet:
     ws = _fix_choice_answers(_attach_figures(_split_diagram_questions(ws)))
     verify.strip_numbers(ws)
     verify.drop_empty_tables(ws)
+    verify.mask_scene_answer_labels(ws)
     LAST_FIXES.set(verify.check(ws, reduce=grade >= 5))
     return ws
 
@@ -1888,6 +1889,7 @@ def review_worksheet(*, api_key: str, ws: Worksheet, grade: int, subject: str, l
                     notes.append(f"{n}번 확인이 필요해요: {note}" if n < EXPLAIN_BASE else f"설명 글 확인이 필요해요: {note}")
         ws = _fix_choice_answers(ws)
         verify.strip_numbers(ws)
+        verify.mask_scene_answer_labels(ws)
         again = dict(verify.missing_sources(ws) + (verify.answer_shown(ws) if "영어" in subject else []) + verify.figure_issues(ws))
         rewrite = [(n, f"{again[n]} — 앞에서 고쳤는데도 그대로예요. 이번에는 반드시 고친다") for n in again if n in done]
     def name(n: int) -> str:

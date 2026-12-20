@@ -158,9 +158,32 @@ def render(
         lv["line_h"] = round(lv["line_h"] * 1.12, 1)
 
     # 번호는 AI가 아니라 코드가 붙인다: 문항 1, 2 … / 활동 1, 2 … / 그림 1, 2 …
+    # 렌더링 안전망: 원본 ws는 건드리지 않고, scene 그림 이름표에 정답이 그대로 노출된 경우만 복사본에서 숨긴다.
+    from .verify import mask_scene_spec
+
+    safe_blocks = list(ws.blocks)
+    last_diag_idx: int | None = None
+    for idx, b in enumerate(safe_blocks):
+        if b.type == "diagram" and b.diagram:
+            last_diag_idx = idx
+            continue
+        if b.type not in QUESTION_TYPES:
+            continue
+        if b.figure:
+            new_fig, n = mask_scene_spec(b.figure, b)
+            if n:
+                safe_blocks[idx] = b.model_copy(update={"figure": new_fig})
+            last_diag_idx = None
+        elif last_diag_idx is not None:
+            diag_b = safe_blocks[last_diag_idx]
+            new_diag, n = mask_scene_spec(diag_b.diagram, b)
+            if n:
+                safe_blocks[last_diag_idx] = diag_b.model_copy(update={"diagram": new_diag})
+            last_diag_idx = None
+
     numbered = []
     q_num = act_num = fig_num = 0
-    for b in ws.blocks:
+    for b in safe_blocks:
         num = 0
         if b.type in QUESTION_TYPES:
             q_num += 1
@@ -172,7 +195,7 @@ def render(
             fig_num += 1
             num = fig_num
         numbered.append((b, num))
-    extras = _extras(ws, numbered)
+    extras = _extras(ws, numbered, font_pt=lv["base"])
     form = None if thumbnail else form
     saved_decoration = None if thumbnail else decoration
     decoration = None if thumbnail or form else decoration
@@ -212,7 +235,46 @@ def render(
     )
 
 
-def _extras(ws: Worksheet, numbered: list) -> list[dict]:
+def _drill_cols(items: list[str], font_pt: float = 11.0) -> int:
+    """연습 문제 한 줄의 실제 예상 폭(mm)을 학년 글씨 크기와 빈칸 최소폭까지 계산해 카드 안에 넉넉히 들어가는 열 수(1~4)를 정한다."""
+    if not items:
+        return 2
+    em_mm = float(font_pt) * 0.3528
+
+    def item_mm(text: str) -> float:
+        em = 2.4  # '(12)' 번호 + 간격 여유
+        pos = 0
+        for m in _BLANK.finditer(text):
+            em += _text_em(text[pos:m.start()])
+            ans = re.sub(r"<[^>]+>", "", m.group(1))
+            em += max(4.0, min(len(ans) * 1.3 + 2.0, 18.0)) + 0.4
+            pos = m.end()
+        em += _text_em(text[pos:])
+        return em * em_mm + 4.0  # 항목 좌우 안전 여유
+
+    max_mm = max(item_mm(it) for it in items)
+    usable_mm = 154.0  # A4 인쇄 폭(178mm) - 모던/교실 카드 패딩·격자 좌우 여백
+    gap_mm = 5.0
+    for cols in (4, 3, 2):
+        if cols * max_mm + (cols - 1) * gap_mm <= usable_mm:
+            return cols
+    return 1
+
+
+def _text_em(text: str) -> float:
+    """한글/전각은 1.0em, 공백은 0.35em, 숫자·영문·기호는 0.62em으로 대략 폭을 잰다."""
+    w = 0.0
+    for ch in text:
+        if ch.isspace():
+            w += 0.35
+        elif ord(ch) > 127:
+            w += 1.0
+        else:
+            w += 0.62
+    return w
+
+
+def _extras(ws: Worksheet, numbered: list, font_pt: float = 11.0) -> list[dict]:
     """학습지 유형에 따라 코드가 정하는 값: 단원평가 배점, 연습 문제 칸 수, 빙고판."""
     extras: list[dict] = [{} for _ in numbered]
     if ws.kind == "test":  # 100점을 문항 수로 나누고, 남는 점수는 뒤쪽(어려운) 문항에 1점씩
@@ -223,8 +285,7 @@ def _extras(ws: Worksheet, numbered: list) -> list[dict]:
                 extras[i]["pts"] = base + (1 if k >= len(qs) - rest else 0)
     for i, (b, _) in enumerate(numbered):
         if b.type == "drill":
-            longest = max((len(_BLANK.sub(lambda m: "□" * max(2, len(m.group(1))), it)) for it in b.items), default=0)
-            extras[i]["cols"] = 4 if longest <= 12 else 3 if longest <= 18 else 2 if longest <= 32 else 1
+            extras[i]["cols"] = _drill_cols(b.items, font_pt=font_pt)
         elif b.type == "bingo":
             extras[i]["grid"] = _bingo_grid(ws, b)
     return extras

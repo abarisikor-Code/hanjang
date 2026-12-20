@@ -598,3 +598,38 @@ class FigureQualityChecks2Tests(unittest.TestCase):
                                        "items": ["마그마", "화석", "대리암"],
                                        "figure": {"kind": "scene", "emojis": ["🏖️", "🦴", "🧱"], "labels": ["모래", "뼈", "퇴적물"],
                                                   "counts": [3, 1, 2]}}]), [])
+
+    def test_dialogue_blank_token_hides_bubble_and_fixes_zero_based_hide(self):
+        # E14 2번: ['Hello!', '[[blank]]!']에 hide=[1]로 0-based 실수가 섞여도 첫 대사는 보이고 둘째가 빈 말풍선
+        spec = diagrams.normalize({"kind": "dialogue", "texts": ["Hello!", "[[blank]]!"],
+                                   "names": ["민수", "지영"], "emojis": ["🧒", "👧"], "hide": [1]})
+        self.assertEqual(spec["hide"], [2])
+        svg = str(diagrams.render_svg(spec))
+        self.assertIn("Hello!", svg)
+        self.assertNotIn("blank", svg.lower())
+        # 문장 일부에만 [[...]]가 있는 경우 밑줄 빈칸으로 치환
+        inline_spec = diagrams.normalize({"kind": "dialogue", "texts": ["Hi!", "My name is [[Minji]]."], "hide": []})
+        inline_svg = str(diagrams.render_svg(inline_spec))
+        self.assertIn("______", inline_svg)
+        self.assertNotIn("Minji", inline_svg)
+
+    def test_scene_leaked_answer_label_is_auto_masked(self):
+        from worksheet_maker import verify
+        from worksheet_maker.render import render
+        # E14 3번: 'pencil'의 뜻 [[연필]]에 ✏️/'연필' 카드 → 이름표 자동 숨김
+        w = ws([{"type": "fill_blank", "body": "필기구를 나타내는 영어 단어 'pencil'의 우리말 뜻은 [[연필]]이에요.",
+                 "answer": "연필", "figure": {"kind": "scene", "emojis": ["✏️"], "labels": ["연필"], "counts": [1]}}])
+        # render는 원본을 건드리지 않고 출력 HTML에서만 정답 이름표를 숨긴다
+        html = render(w, show_answers=False)
+        self.assertEqual(w.blocks[0].figure["labels"], ["연필"])
+        self.assertIn("✏️", html)
+        self.assertNotIn(">연필<", html)
+        # verify.mask_scene_answer_labels 호출 후에는 figure_issues도 0건
+        self.assertEqual(verify.mask_scene_answer_labels(w), 1)
+        self.assertEqual(w.blocks[0].figure["labels"], [""])
+        self.assertEqual(verify.figure_issues(w), [])
+        # 반대로 🍎 '사과' → apple 은 정답(영어)이 이름표(한글)에 없으므로 보존
+        w_keep = ws([{"type": "short_answer", "body": "그림의 과일을 영어로 쓰세요.", "answer": "apple",
+                      "figure": {"kind": "scene", "emojis": ["🍎"], "labels": ["사과"], "counts": [1]}}])
+        self.assertEqual(verify.mask_scene_answer_labels(w_keep), 0)
+        self.assertEqual(w_keep.blocks[0].figure["labels"], ["사과"])

@@ -119,6 +119,21 @@ class DesignThemeTests(unittest.TestCase):
         html_df = render(ws, theme=Theme(style="modern", palette="teal"), form=df_form)
         self.assertIn("form-box df ", html_df)
 
+    def test_drill_cols_never_overflow_and_match_grade_font(self):
+        from worksheet_maker.render import _drill_cols
+        # E02 (1~2학년 13pt): 두 자리 덧셈·뺄셈은 4열이 되면 카드 밖으로 삐져나가므로 2열로 통일
+        add_items = ["24 + 13 = [[37]]", "67 + 45 = [[112]]", "78 + 49 = [[127]]"]
+        sub_items = ["48 - 15 = [[33]]", "71 - 36 = [[35]]", "90 - 54 = [[36]]"]
+        self.assertEqual(_drill_cols(add_items, font_pt=13.0), 2)
+        self.assertEqual(_drill_cols(sub_items, font_pt=13.0), 2)
+        # E07 (3~4학년 12pt): 4열이면 삐져나가므로 2~3열
+        en_items = ["사과 → [[a]]", "고양이 → [[c]]", "책상 → [[d]]"]
+        self.assertLessEqual(_drill_cols(en_items, font_pt=12.0), 3)
+        ws = Worksheet(title="연습", kind="drill", blocks=[Block(type="drill", title="계산", items=sub_items)])
+        html = render(ws, theme=Theme(style="modern"), level="lower")
+        self.assertIn('style="--cols: 2"', html)
+        self.assertIn("minmax(0, 1fr)", html)
+
 
 if __name__ == "__main__":
     unittest.main()
