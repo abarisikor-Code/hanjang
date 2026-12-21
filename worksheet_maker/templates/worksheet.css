@@ -903,3 +903,9 @@ body:is(.st-modern, .st-classroom, .st-stripe) { color: var(--c-ink); }
 .st-stripe.wt-test .sheet:not(.illustrated) .answer-box,
 .st-stripe.wt-test .sheet:not(.illustrated) .ox-table { margin-left: 6.8mm; }
 .st-stripe.wt-test .sheet:not(.illustrated) .answer-box .line { height: calc(var(--line-h) * .76); }
+
+/* ----- 첫 쪽 주제 그림 (scenery.py) ----- 띠는 자리가 있을 때만, 아니면 제목 옆 작은 그림. 어느 쪽인지는 paginate()가 정한다. */
+.art-strip { display: block; width: 100%; height: auto; margin: 0 0 2.5mm; border-radius: 3mm; break-inside: avoid; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.ws-title:has(.art-mini) { position: relative; }
+.art-mini { display: none; position: absolute; right: 3mm; top: 50%; height: 8.4mm; width: calc(var(--n) * 8.9mm); transform: translateY(-50%); }
+.pal-mono :is(.art-strip, .art-mini) { filter: grayscale(1); }

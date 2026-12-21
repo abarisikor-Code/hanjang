@@ -12,6 +12,8 @@ def response_schema() -> dict:
     def obj(properties):
         return {"type": "object", "properties": properties, "required": list(properties)}
 
+    from .scenery import schema_properties
+
     text = {"type": "string"}
     texts = {"type": "array", "items": text}
     return obj({
@@ -41,6 +43,7 @@ def response_schema() -> dict:
             "solution": text,
             "figure_json": text,  # 이 문항만 보는 그림의 도식 설계도 JSON. 없으면 빈 글자 (선택 칸이면 가벼운 모델이 늘 비운다)
         })},
+        **schema_properties(),
     })
 
 
@@ -271,7 +274,8 @@ def to_worksheet(plan: dict, n_questions: int, kind: str = "standard") -> Worksh
     if kind == "inquiry":
         blocks.append(Block(type="reflection", items=["자료를 근거로 문제를 살펴봤어요.", "여러 해결 방법을 비교했어요.", "선택한 해결안의 이유를 설명할 수 있어요."]))
     ws = Worksheet(title=plan["title"], subject=plan.get("subject", ""), unit=plan.get("unit", ""), kind=kind,
-                   goals=[] if kind == "test" else plan.get("goals", []), blocks=blocks)
+                   goals=[] if kind == "test" else plan.get("goals", []), blocks=blocks,
+                   scene=plan.get("scene"), art=plan.get("art"))
     issues = context_issues(ws)
     if issues:
         raise ValueError(" / ".join(issues))

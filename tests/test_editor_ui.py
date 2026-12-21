@@ -46,6 +46,26 @@ class EditorUITests(unittest.TestCase):
         self.assertFalse(app.exception)
         self.assertIn("[[정답]]", app.session_state["ws"]["blocks"][2]["body"])
 
+    def test_scenery_panel_toggles_and_changes_pictures(self):
+        ws = Worksheet(title="숲속 이야기", subject="국어", scene="숲속", art=["토끼", "곰"],
+                       blocks=[Block(type="short_answer", body="누구?", answer="곰")])
+        app = self.open_result(ws)
+        self.assertTrue(any("정답 힌트" in c.value and "곰" in c.value for c in app.caption))
+        next(b for b in app.button if b.key == "scene_another").click().run()
+        self.assertFalse(app.exception)
+        changed = app.session_state["ws"]["art"]
+        self.assertNotEqual(set(changed), {"토끼", "곰"})
+        toggle = lambda: next(t for t in app.toggle if t.label == "첫 쪽에 주제 그림 넣기")
+        toggle().set_value(False).run()
+        self.assertEqual(app.session_state["ws"]["scene"], "")
+        toggle().set_value(True).run()
+        self.assertFalse(app.exception)
+        self.assertEqual((app.session_state["ws"]["scene"], app.session_state["ws"]["art"]), ("숲속", changed))
+        next(m for m in app.multiselect if m.label.startswith("그림")).set_value(["여우"]).run()
+        next(b for b in app.selectbox if b.label == "배경").set_value("겨울").run()
+        self.assertFalse(app.exception)
+        self.assertEqual((app.session_state["ws"]["scene"], app.session_state["ws"]["art"]), ("겨울", ["여우"]))
+
     def test_edit_template_supports_click_selection(self):
         ws = Worksheet(title="클릭 선택", blocks=[Block(type="short_answer", body="1+1?", answer="2")])
         html = render(ws, edit=True)

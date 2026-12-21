@@ -42,7 +42,7 @@ def _fresh_worksheet_modules() -> None:
 
 _fresh_worksheet_modules()
 
-from worksheet_maker import curriculum, diagnostics, diagrams, docform, extract, forms, hwpx, images, illustration, kinds, llm, progress_card, verify
+from worksheet_maker import curriculum, diagnostics, diagrams, docform, extract, forms, hwpx, images, illustration, kinds, llm, progress_card, scenery, verify
 from worksheet_maker.render import LEVELS, PER_PAGE, grade_level, level_key, render
 from worksheet_maker.saved import LoadError, unpack
 from worksheet_maker.schema import BLOCK_TYPES, IMAGE_SIZES, QUESTION_TYPES, Block, Worksheet
@@ -241,6 +241,7 @@ def set_worksheet(ws: Worksheet) -> None:
     st.session_state.pop("generation_warnings", None)
     st.session_state.pop("decoration", None)
     st.session_state.pop("art_error", None)
+    st.session_state.pop("scene_kept", None)
     st.session_state.result_view = "edit"
     st.session_state.art_step = 1
     st.session_state.art_epoch = st.session_state.get("art_epoch", 0) + 1
@@ -1603,6 +1604,59 @@ def _pick_palette(key: str) -> None:
     ss.theme_rev += 1
 
 
+def _scene_toggle(key: str) -> None:
+    """주제 그림 켜고 끄기. 끈 동안 고른 그림은 기억해 둔다."""
+    ws = ss.ws
+    if ss[key]:
+        scene, art = ss.pop("scene_kept", None) or scenery.suggest(current_worksheet())
+        ws["scene"], ws["art"] = scene, list(art)
+    else:
+        ss.scene_kept = (ws.get("scene", ""), list(ws.get("art", [])))
+        ws["scene"] = ""
+    ss.scene_rev = ss.get("scene_rev", 0) + 1
+
+
+def _scene_set(field: str, key: str) -> None:
+    ss.ws[field] = list(ss[key]) if field == "art" else ss[key]
+
+
+def _scene_another() -> None:
+    ss.ws["art"] = scenery.another(current_worksheet())
+    ss.scene_rev = ss.get("scene_rev", 0) + 1
+
+
+def scenery_panel() -> None:
+    """첫 쪽 주제 그림: 켜기·배경·그림 고르기. 문제 내용은 바뀌지 않는다."""
+    st.markdown("##### 🖼️ 주제 그림")
+    ws = current_worksheet()
+    if ws.kind == "test":
+        st.caption("배운 내용 확인은 시험지라서 주제 그림을 넣지 않아요.")
+        return
+    art = current_decoration()
+    reason = ("내 학습지 양식을 쓰는 동안에는" if current_form() else
+              "직접 올린 삽화를 쓰는 동안에는" if art and art.image else
+              "예전 단색 모양에서는" if current_theme().style == "classic" else "")
+    if reason:
+        st.caption(f"{reason} 주제 그림이 나오지 않아요.")
+        return
+    rev = f"{ss.rev}_{ss.get('scene_rev', 0)}_{len(ss.get('ws_hist') or [])}"
+    on_key = f"scene_on_{rev}"
+    st.toggle("첫 쪽에 주제 그림 넣기", value=bool(ws.scene), key=on_key, on_change=_scene_toggle, args=(on_key,),
+              help="첫 쪽에 자리가 있으면 맨 위에 띠 그림을, 문제가 밀릴 것 같으면 제목 옆에 작은 그림을 넣어요.")
+    if not ws.scene:
+        return
+    scene_key, art_key = f"scene_bg_{rev}", f"scene_art_{rev}"
+    c1, c2 = st.columns([1, 1], vertical_alignment="bottom")
+    c1.selectbox("배경", list(scenery.SCENES), index=list(scenery.SCENES).index(ws.scene), key=scene_key,
+                 on_change=_scene_set, args=("scene", scene_key))
+    c2.button("🎲 다른 그림으로", key="scene_another", width="stretch", on_click=_scene_another)
+    st.multiselect(f"그림 ({scenery.MAX_ITEMS}개까지)", list(scenery.ITEMS), default=ws.art, max_selections=scenery.MAX_ITEMS,
+                   key=art_key, on_change=_scene_set, args=("art", art_key), placeholder="그림 이름으로 찾기")
+    shown = scenery.visible(ws)
+    if hidden := [n for n in ws.art if n not in shown]:
+        st.caption("정답 힌트가 될 수 있어 다른 그림으로 바꾸거나 뺐어요: " + ", ".join(hidden))
+
+
 def theme_gallery(cols_n: int = 3, height: int = 330, kind: str | None = None) -> None:
     """모양 예시를 보여 주고 누르면 바로 바뀐다 (지금 학습지에도 적용)."""
     if (kind or ss.ws.get("kind")) == "test":
@@ -2835,6 +2889,7 @@ def page_result() -> None:
         with tabs[1]:
             with st.expander("📄 내 학습지 양식에 넣기" + (" — 사용 중" if ss.get("form") else ""), expanded=bool(ss.get("form"))):
                 form_panel()
+            scenery_panel()
             st.markdown("##### 🎨 인쇄 디자인 — 문제 내용은 바뀌지 않아요")
             st.caption("눌러서 고르면 왼쪽 학습지에 바로 적용돼요."
                        + (" 양식을 쓰는 동안에는 문제 번호·소제목·글꼴 모양에만 쓰여요." if ss.get("form") else ""))

@@ -239,7 +239,11 @@ def build_prompt(
 def _schema(want_content: bool, want_style: bool) -> dict:
     props, required = {}, []
     if want_content:
-        props["worksheet"] = response_schema()
+        sheet = response_schema()  # 원본을 옮기는 분석에는 장식 그림을 붙이지 않는다
+        for key in ("scene", "art"):
+            sheet["properties"].pop(key)
+            sheet["required"].remove(key)
+        props["worksheet"] = sheet
         required.append("worksheet")
     if want_style:
         props["theme"] = theme_mod.response_schema()
@@ -656,14 +660,14 @@ def _with_kind(ws: Worksheet, kind: str) -> Worksheet:
 def _postprocess(ws: Worksheet, grade: int = 0) -> Worksheet:
     """grade: 초등 학년 (모르면 0). 분수 답을 약분할지 정하는 데 쓴다 — 약분은 5학년에서 배운다.
     계산 문제 정답을 프로그램이 다시 계산해 바로잡고, 고친 내용은 ws에 잠시 붙여 둔다(LAST_FIXES)."""
-    from . import verify
+    from . import scenery, verify
 
     ws = _fix_choice_answers(_attach_figures(_split_diagram_questions(ws)))
     verify.strip_numbers(ws)
     verify.drop_empty_tables(ws)
     verify.mask_scene_answer_labels(ws)
     LAST_FIXES.set(verify.check(ws, reduce=grade >= 5))
-    return ws
+    return scenery.fill(ws)
 
 
 LAST_FIXES: ContextVar[list] = ContextVar("last_fixes", default=[])  # 마지막으로 프로그램이 고친 정답 (화면 안내용)

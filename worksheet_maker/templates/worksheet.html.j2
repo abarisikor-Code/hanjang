@@ -68,12 +68,13 @@ html, body { background: #fff; overflow: hidden; }
 <div class="illustration-hero art-size-{{ decoration.size }}" aria-hidden="true"><img src="{{ decoration.image }}" alt=""></div>
 {% endif %}
 
+{% if art %}{{ art.strip }}{% endif %}
 <header class="ws-header{% if ws.kind != "test" %} has-stamp{% endif %}">
   <div class="ws-meta">
     <span>{{ ws.subject }}{% if ws.subject and ws.unit %} · {% endif %}{{ ws.unit }}</span>
     {% if ws.lesson %}<span class="ws-lesson">{{ ws.lesson }}</span>{% endif %}
   </div>
-  <h1 class="ws-title">{{ ws.title }}</h1>
+  <h1 class="ws-title">{{ ws.title }}{% if art %}{{ art.mini }}{% endif %}</h1>
   <div class="ws-student">
     <span><i class="fill"></i>학년</span>
     <span><i class="fill"></i>반</span>
@@ -238,10 +239,37 @@ document.addEventListener("DOMContentLoaded", function () {  // 아래 hanjang-d
   // 블록 높이를 재어 쪽을 미리 짠다: 다음 블록이 넘치거나 문제가 다 찼으면 새 쪽(.pg-break). 소제목·그림처럼 문제를 이끄는
   // 블록은 그 문제와 같은 쪽으로. 인쇄 본문 높이는 297 - 위 16 - 아래 18 = 263mm인데, 넘치지 않게 3mm 덜(260mm) 잡는다 — 화면과 인쇄에서 잰 높이는 같다.
   var PER_PAGE = {{ per_page|int }};
+  // 주제 그림: strip(첫 쪽 위 띠) / mini(제목 옆 작은 그림 — 제목과 겹치면 숨긴다)
+  function artMode(mode) {
+    var strip = document.querySelector(".art-strip"), mini = document.querySelector(".art-mini");
+    if (strip) strip.style.display = mode === "strip" ? "block" : "none";
+    if (!mini) return;
+    mini.style.display = mode === "mini" ? "block" : "none";
+    if (mode !== "mini") return;
+    var text = document.createRange();
+    text.selectNodeContents(mini.parentNode);
+    text.setEndBefore(mini);
+    var box = mini.getBoundingClientRect(), gap = box.height * 0.2;
+    if (Array.prototype.some.call(text.getClientRects(), function (r) { return r.right + gap > box.left; })) mini.style.display = "none";
+  }
+  function fitArt(sheet, body) {  // 쪽을 나누지 않는 학습지(반복 연습 등): 전체 쪽수가 늘지 않을 때만 띠
+    if (!document.querySelector(".art-strip")) return;
+    var probe = document.createElement("div");
+    probe.style.cssText = "position:absolute;visibility:hidden;width:1px;height:260mm";
+    sheet.appendChild(probe);
+    var page = probe.offsetHeight;
+    sheet.removeChild(probe);
+    function count() { return Math.ceil((body.offsetTop + body.offsetHeight - (parseFloat(getComputedStyle(sheet).paddingTop) || 0)) / page); }
+    var withStrip = count();
+    artMode("mini");
+    if (page && withStrip <= count()) artMode("strip");
+  }
   function paginate() {
     var body = document.querySelector("main.sheet:not(.answer-sheet) .ws-body");
-    if (!PER_PAGE || !body) return;
+    if (!body) return;
     var sheet = body.parentElement;
+    artMode("strip");
+    if (!PER_PAGE) { fitArt(sheet, body); return; }
     Array.prototype.forEach.call(document.querySelectorAll(".ws-body[data-split]"), function (part) {  // 앞서 나눈 2단을 되돌린다
       while (part.firstChild) body.appendChild(part.firstChild);
       part.parentNode.removeChild(part);
@@ -279,7 +307,8 @@ document.addEventListener("DOMContentLoaded", function () {  // 아래 hanjang-d
     sheet.removeChild(probe);
     if (!pxmm) return;
     var PAGE = 260 * pxmm;
-    var start = body.offsetTop - (parseFloat(getComputedStyle(sheet).paddingTop) || 0);  // 첫 쪽 머리말 높이
+    function lead() { return body.offsetTop - (parseFloat(getComputedStyle(sheet).paddingTop) || 0); }  // 첫 쪽 머리말 높이
+    var start = lead();
     var tops = items.map(function (el) { return el.offsetTop; });
     var heights = items.map(function (el, k) {
       if (k + 1 < items.length) return tops[k + 1] - tops[k];
@@ -289,7 +318,8 @@ document.addEventListener("DOMContentLoaded", function () {  // 아래 hanjang-d
     function isQ(k) { return items[k].classList.contains("q"); }
     function sum(list) { return list.reduce(function (a, k) { return a + heights[k]; }, 0); }
 
-    var pages = [[]], used = start, nq = 0;
+    function split(from) {
+    var pages = [[]], used = from, nq = 0;
     items.forEach(function (el, k) {
       var page = pages[pages.length - 1], h = heights[k];
       if (page.length && (used + h > PAGE || (isQ(k) && nq >= PER_PAGE))) {
@@ -298,6 +328,7 @@ document.addEventListener("DOMContentLoaded", function () {  // 아래 hanjang-d
           while (cut > 0 && !isQ(page[cut - 1])) cut--;
           if (cut === 0 || sum(page.slice(cut)) > PAGE * 0.4) cut = page.length;
         }
+        while (cut > 1 && items[page[cut - 1]].classList.contains("sec")) cut--;  // 소제목만 쪽 끝에 남지 않게
         var moved = page.splice(cut);
         page = moved.concat([k]);
         pages.push(page);
@@ -309,6 +340,15 @@ document.addEventListener("DOMContentLoaded", function () {  // 아래 hanjang-d
         if (isQ(k)) nq++;
       }
     });
+    return pages;
+    }
+    var pages = split(start);
+    if (document.querySelector(".art-strip")) {  // 띠 그림 때문에 쪽이 늘거나 첫 쪽 내용이 밀리면 제목 옆 작은 그림으로
+      artMode("mini");
+      var bare = split(lead());
+      if (pages.length > bare.length || pages[0].length < bare[0].length) { pages = bare; start = lead(); }
+      else artMode("strip");
+    }
     pages.forEach(function (page, n) {
       if (!page.length) return;
       if (n > 0) items[page[0]].classList.add("pg-break");

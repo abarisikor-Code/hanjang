@@ -4,7 +4,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from worksheet_maker import llm
+from worksheet_maker import llm, scenery
 from worksheet_maker.schema import Block, Worksheet
 from test_activity_design import sample_plan
 from repair_fixtures import worksheet_patch
@@ -41,7 +41,7 @@ class ReviewResumeTests(unittest.TestCase):
         result, call = self.resume(checkpoint, ['{"issues":[]}'])
         self.assertEqual(call.call_count, 1)
         self.assertIn('issues', call.call_args.args[4]['properties'])
-        self.assertEqual(result.worksheet, self.worksheet())
+        self.assertEqual(result.worksheet, scenery.fill(self.worksheet()))  # 장식 그림만 더해진다
         self.assertEqual(checkpoint, before)
         self.assertNotIn('offline-key', json.dumps(checkpoint))
 

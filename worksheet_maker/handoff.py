@@ -26,6 +26,8 @@ def worksheet_for_handoff(ws: Worksheet, include_answers: bool = False) -> Works
 
 def snapshot(ws: Worksheet, include_answers: bool = False) -> str:
     data = worksheet_for_handoff(ws, include_answers).model_dump()
+    data.pop('scene', None)
+    data.pop('art', None)
     for block in data['blocks']:
         # AI 추천에는 불필요한 이미지 원본을 보내지 않는다. 전달 HTML에는 그대로 보존한다.
         block.pop('image', None)

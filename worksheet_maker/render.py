@@ -12,6 +12,7 @@ from markupsafe import Markup, escape
 from . import docform
 from .diagrams import SIDE_KINDS, render_svg
 from .forms import Form
+from . import scenery
 from .illustration import Decoration
 from .saved import pack
 from .schema import IMAGE_SIZES, QUESTION_TYPES, Worksheet
@@ -203,6 +204,8 @@ def render(
     paged = int(per_page) if per_page and not thumbnail and ws.kind not in ("drill", "game") else 0
     if decoration:
         paged = 10000  # 문항 개수 대신 삽화·답 공간의 실제 높이로 자연스럽게 늘린다.
+    # 주제 그림: 직접 올린 삽화·내 양식·예전 단색 틀·작은 미리보기에는 넣지 않는다
+    art = None if thumbnail or form or decoration or theme.style == "classic" else scenery.draw(ws)
     editable = edit and not thumbnail
 
     def block_attrs(i: int) -> Markup:
@@ -222,6 +225,7 @@ def render(
         theme_vars=Markup(css_vars(theme, ws.subject, ws.kind)),
         theme_classes=f"{body_classes(theme, ws.subject, ws.kind)} wt-{ws.kind}",
         decoration=decoration,
+        art=art,
         show_answers=show_answers,
         show_print_button=show_print_button and not thumbnail,
         thumbnail=thumbnail,

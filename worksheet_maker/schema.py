@@ -149,6 +149,22 @@ class Worksheet(BaseModel):
     title: str = "학습지"
     goals: list[str] = Field(default_factory=list)
     blocks: list[Block] = Field(default_factory=list)
+    scene: str = ""  # 첫 쪽 주제 그림의 배경 (scenery.SCENES). 비면 그림 없음
+    art: list[str] = Field(default_factory=list)  # 주제 그림 이름 (scenery.ITEMS)
+
+    @field_validator("scene", mode="before")
+    @classmethod
+    def _known_scene(cls, v: object) -> str:
+        from .scenery import clean_scene
+
+        return clean_scene(v)
+
+    @field_validator("art", mode="before")
+    @classmethod
+    def _known_art(cls, v: object) -> list[str]:
+        from .scenery import clean_art
+
+        return clean_art(v)
 
     @field_validator("kind", mode="before")
     @classmethod
@@ -160,6 +176,8 @@ class Worksheet(BaseModel):
 
 def response_schema() -> dict:
     """Gemini 구조화 출력용 JSON 스키마. 모델 호환성을 위해 $ref/anyOf 없이 평평하게 둔다."""
+    from .scenery import schema_properties
+
     string = {"type": "string"}
     return {
         "type": "object",
@@ -198,8 +216,9 @@ def response_schema() -> dict:
                     "required": ["type", "title", "body", "items", "rows", "answer", "solution", "diagram_json", "figure_json"],
                 },
             },
+            **schema_properties(),
         },
-        "required": ["title", "blocks"],
+        "required": ["title", "blocks", "scene", "art"],
     }
 
 

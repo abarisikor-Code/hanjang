@@ -19,7 +19,7 @@ from .illustration import Decoration
 from .schema import Worksheet
 from .theme import Theme
 
-FORMAT_VERSION = 5  # 4: 원문과 분리한 장식 삽화, 5: 문항 안 그림(Block.figure). 예전 파일도 그대로 열린다.
+FORMAT_VERSION = 6  # 6: 첫 쪽 주제 그림(Worksheet.scene·art), 4: 원문과 분리한 장식 삽화, 5: 문항 안 그림(Block.figure). 예전 파일도 그대로 열린다.
 _DATA_TAG = re.compile(
     r'<script[^>]*\bid=["\']hanjang-data["\'][^>]*>(.*?)</script>', re.DOTALL | re.IGNORECASE
 )

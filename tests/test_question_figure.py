@@ -45,10 +45,10 @@ class FigureFieldTest(unittest.TestCase):
         self.assertEqual(s.worksheet.blocks[0].figure, {})
         self.assertEqual(s.worksheet.blocks[0].body, "1 + 1 = ?")
 
-    def test_pack_is_version_5_and_keeps_figure(self):
+    def test_pack_is_version_6_and_keeps_figure(self):
         w = ws([{"type": "short_answer", "body": "몇 시인가요?", "figure": CLOCK}])
         packed = json.loads(str(saved.pack(w, Theme(), "elementary", "")).replace("\\u003c", "<").replace("\\u003e", ">").replace("\\u0026", "&"))
-        self.assertEqual(packed["version"], 5)
+        self.assertEqual(packed["version"], 6)
         again = saved.unpack("x.json", json.dumps(packed, ensure_ascii=False).encode())
         self.assertEqual(again.worksheet.blocks[0].figure["kind"], "clock")
 

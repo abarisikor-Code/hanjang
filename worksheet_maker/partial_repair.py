@@ -6,6 +6,9 @@ import json
 from .schema import QUESTION_TYPES, response_schema
 
 
+_FIXED = ('has_interest', 'scene', 'art')  # 고쳐 쓰는 대상이 아닌 칸 (scene·art는 장식 그림)
+
+
 def _layout(mode):
     if mode == 'activity':
         from . import activity
@@ -18,7 +21,7 @@ def _layout(mode):
 
 def schema(mode: str) -> dict:
     props, arrays = _layout(mode)
-    header = {k: v for k, v in props.items() if k not in {*arrays.values(), 'has_interest'}}
+    header = {k: v for k, v in props.items() if k not in {*arrays.values(), *_FIXED}}
     output = {'header': {'type': 'object', 'properties': header}}
     for edits, field in arrays.items():
         output[edits] = {'type': 'array', 'items': {
@@ -44,7 +47,7 @@ def _as_ai_block(value: dict) -> dict:
 
 def prompt(original: str, draft: dict, issues: list[dict], mode: str) -> str:
     _, arrays = _layout(mode)
-    shown = {k: v for k, v in draft.items() if k not in arrays.values()}
+    shown = {k: v for k, v in draft.items() if k not in {*arrays.values(), 'scene', 'art'}}
     number = 1
     for field in arrays.values():
         rows = []
@@ -88,7 +91,7 @@ def apply(draft: dict, patch: dict, mode: str) -> dict:
     expected = {'header', *arrays}
     if not isinstance(patch, dict) or set(patch) != expected or not isinstance(patch['header'], dict):
         raise ValueError('부분 수정의 필수 항목이 맞지 않습니다.')
-    allowed = set(props) - {*arrays.values(), 'has_interest'}
+    allowed = set(props) - {*arrays.values(), *_FIXED}
     if set(patch['header']) - allowed:
         raise ValueError('수정할 수 없는 머리말 항목입니다.')
     result = copy.deepcopy(draft)
