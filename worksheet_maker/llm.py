@@ -44,7 +44,10 @@ BLUEPRINT_TIME_BUDGET = 30  # 설계도는 초안 예산 안에서 이만큼만 
 BLUEPRINT_DRAFT_RESERVE = GENERATION_REQUEST_TIMEOUT + 15  # 설계도 뒤에도 초안 한 번(60초)과 대체 여유를 남긴다
 BLUEPRINT_MODEL: str | None = None  # 설계도 단계만 먼저 쓸 모델 (측정 도구의 --blueprint-model). None이면 고른 모델.
 REVIEW_TIME_BUDGET = 120
-GENERATION_MODELS = ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash"]
+# 대체 순서는 실측으로 정했다 (2026-12 측정 기록: 3.8은 22번 중 10번 성공, 3.6은 29번 중 0번 — 대부분 60초를 쓰고 504)
+GENERATION_MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.6-flash"]
+BUSY_RETRIES = 3  # 빠른 503이면 첫 모델을 이만큼 더 (2~3초, 4~6초, 8~12초 간격). 실측: 503 뒤 재요청 48번 중 34번 성공
+LAST_CHANCE_SECONDS = 25  # 대체 모델이 모두 실패했을 때 첫 모델을 마지막으로 한 번 더 부를 시간
 _budget_deadline: ContextVar = ContextVar("generation_deadline", default=None)
 _budget_started: ContextVar = ContextVar("generation_started", default=None)
 _request_timeout_limit: ContextVar = ContextVar('generation_request_timeout_limit', default=None)
@@ -440,6 +443,7 @@ def _with_retry(order: list[str], call, *, stage: str = "AI 응답", recover_bus
                "quota": "앞 모델의 사용 한도를 넘었어요", "model": "앞 모델을 찾지 못했어요", "output": "앞 모델의 응답 형식이 맞지 않았어요"}
     previous_kind = "busy"
     failures = []
+    first, retries, first_busy, last_chance = order[0], 0, False, False
     names = {"busy": "서버·연결 오류", "timeout": "응답 시간 초과", "quota": "사용 한도 초과",
              "model": "모델 없음", "output": "응답 형식 오류", "key": "키·권한 오류", "other": "호출 오류"}
 
@@ -465,13 +469,13 @@ def _with_retry(order: list[str], call, *, stage: str = "AI 응답", recover_bus
             check_budget()
             if n and not wait and previous_kind == "busy":
                 same_model = m == order[n - 1]
-                delay = random.uniform(2, 3) if same_model else min(2 ** n, 8)
+                delay = random.uniform(2, 3) * 2 ** (retries - 1) if same_model else min(2 ** n, 8)
                 remaining = _remaining_time()
                 if remaining is not None and remaining <= delay + 1:
                     record('budget_stop', outcome='timeout')
                     raise failed("다음 모델에 요청할 대기 시간이 부족해 멈췄어요. 검토하지 못한 초안은 완성본으로 내보내지 않았습니다.")
                 record('wait', wait_seconds=delay)
-                action = "같은 모델에 한 번 다시 요청합니다" if same_model else "다음 모델로 전환합니다"
+                action = "같은 모델에 다시 요청합니다" if m == first else "다음 모델로 전환합니다"
                 _notify(f"{stage} · 서버·연결 오류로 {delay:.1f}초 기다린 뒤 {action}…")
                 time.sleep(delay)
                 check_budget()
@@ -486,7 +490,11 @@ def _with_retry(order: list[str], call, *, stage: str = "AI 응답", recover_bus
                 response_done = False
                 record('request_start', m)
                 last_alternative = n > 0 and n == len(order) - 1 and m != order[0]
-                limit_token = _request_timeout_limit.set(FALLBACK_REQUEST_TIMEOUT if last_alternative else None)
+                limit = FALLBACK_REQUEST_TIMEOUT if last_alternative else None
+                if first_busy and m != first:  # 느린 대체 모델이 시간을 다 써서 첫 모델의 마지막 기회를 없애지 않게
+                    spare = int((_remaining_time() or 0) - LAST_CHANCE_SECONDS)
+                    limit = min(GENERATION_REQUEST_TIMEOUT, spare) if spare >= 20 else limit
+                limit_token = _request_timeout_limit.set(limit)
                 try:
                     result = call(m)
                 finally:
@@ -511,13 +519,22 @@ def _with_retry(order: list[str], call, *, stage: str = "AI 응답", recover_bus
                 failures.append(f"{m}: {names.get(kind, names['other'])}"
                                 + (f" ({status})" if status else "") + f", {seconds:.1f}초")
                 previous_kind = kind
-                # 503은 첫 모델에만 한 번 회복 기회를 준다. 대기 후 요청당 제한 시간만큼
-                # 남아 있다면15초 경계 때문에 건너뛰지 않는다. 시간 초과·키·한도 오류는 반복하지 않는다.
+                # 503은 대개 1~2초 만에 돌아오는 짧은 혼잡이다. 빠른 503이면 첫 모델을 간격을 늘려 가며 BUSY_RETRIES번까지,
+                # 늦게 온 503이면 요청 한 번을 다 기다릴 시간이 있을 때 한 번만 더. 시간 초과·키·한도 오류는 반복하지 않는다.
                 deadline = _budget_deadline.get()
                 remaining = deadline - time.perf_counter() if deadline is not None else 0
-                retry_fits = remaining >= GENERATION_REQUEST_TIMEOUT + 3 or (seconds <= 15 and remaining >= 30)
-                if recover_busy and n == 0 and status == 503 and retry_fits:
-                    order.insert(1, m)
+                if recover_busy and m == first and status == 503 and not last_chance:
+                    first_busy = True
+                    quick = seconds <= 15 and remaining >= 30 and retries < BUSY_RETRIES
+                    if quick or (retries == 0 and remaining >= GENERATION_REQUEST_TIMEOUT + 3):
+                        retries += 1
+                        order.insert(n + 1, m)
+                if first_busy and m != first and LAST_CHANCE_SECONDS - 5 <= remaining < LAST_CHANCE_SECONDS + 20:
+                    del order[n + 1:]  # 남은 시간이 적으면 다른 모델 대신 첫 모델의 마지막 기회에 쓴다
+                if (first_busy and not last_chance and n == len(order) - 1 and m != first and kind not in ("key", "other")
+                        and remaining >= LAST_CHANCE_SECONDS - 5):
+                    last_chance = True
+                    order.append(first)
                 if kind in ("busy", "timeout", "output"):
                     continue  # 준비한 다음 요청으로: 조건부 회복 또는 다음 모델
                 if kind in ("quota", "model"):

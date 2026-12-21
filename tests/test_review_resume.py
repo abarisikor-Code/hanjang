@@ -58,7 +58,7 @@ class ReviewResumeTests(unittest.TestCase):
             with self.assertRaises(llm.ReviewInterrupted) as raised:
                 llm.resume_generation(api_key='offline-key', checkpoint=checkpoint, grade=3)
         self.assertEqual(raised.exception.checkpoint['draft'], checkpoint['draft'])
-        self.assertEqual(budgets, [llm.REVIEW_TIME_BUDGET] * 4)
+        self.assertEqual(budgets, [llm.REVIEW_TIME_BUDGET] * 7)
         self.assertIsNone(llm._remaining_time())
 
     def test_failed_repair_resumes_pending_repair_then_reviews_it(self):

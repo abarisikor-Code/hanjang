@@ -58,7 +58,7 @@ class RecoveryTests(unittest.TestCase):
         self.assertTrue(2 <= waits[0] <= 3)
         self.assertEqual([r['outcome'] for r in report['events'] if r['event'] == 'request_end'], ['busy', 'success'])
 
-    def test_recovery_has_at_most_one_extra_call_and_obeys_the_budget(self):
+    def test_recovery_calls_are_capped_and_obey_the_budget(self):
         called = []
         def request(model):
             called.append(model)
@@ -66,7 +66,7 @@ class RecoveryTests(unittest.TestCase):
         with patch.object(llm.time, 'sleep'), llm.generation_budget():
             with self.assertRaises(llm.AnalyzeError):
                 llm._with_retry(llm.GENERATION_MODELS, request, recover_busy=True)
-        self.assertEqual(called, [llm.MODELS[0], *llm.GENERATION_MODELS])
+        self.assertEqual(called, [llm.MODELS[0]] * llm.BUSY_RETRIES + llm.GENERATION_MODELS + [llm.MODELS[0]])
         called.clear()
         with patch.object(llm.time, 'sleep'), llm.generation_budget(20):
             with self.assertRaises(llm.AnalyzeError):

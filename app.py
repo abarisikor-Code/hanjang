@@ -42,7 +42,7 @@ def _fresh_worksheet_modules() -> None:
 
 _fresh_worksheet_modules()
 
-from worksheet_maker import curriculum, diagnostics, diagrams, docform, extract, forms, hwpx, images, illustration, kinds, llm, verify
+from worksheet_maker import curriculum, diagnostics, diagrams, docform, extract, forms, hwpx, images, illustration, kinds, llm, progress_card, verify
 from worksheet_maker.render import LEVELS, PER_PAGE, grade_level, level_key, render
 from worksheet_maker.saved import LoadError, unpack
 from worksheet_maker.schema import BLOCK_TYPES, IMAGE_SIZES, QUESTION_TYPES, Block, Worksheet
@@ -200,7 +200,7 @@ div[data-testid="stButton"] button p { font-size: 1rem; }
 .hj-step span.on { background:#ff4b4b; color:#fff; font-weight:700; }
 .hj-step span.done { background:#ffe3e3; color:#c33; }
 .hj-card-emoji { font-size: 2.6rem; line-height: 1.1; }
-</style>""",
+""" + progress_card.CSS + "</style>",
     unsafe_allow_html=True,
 )
 
@@ -331,6 +331,25 @@ def ai_status(what: str):
         box.update(label=f"{what} — 완료", state="complete")
     finally:
         llm.progress.reset(token)
+
+
+@contextmanager
+def generation_card(title: str, message: str, note: str, step: int = 0):
+    """학습지를 만드는 동안 화면 전체를 덮고 가운데에 큰 진행 카드를 띄운다 (뒤 화면은 어차피 쓸 수 없다)."""
+    box = st.empty()
+
+    def show(msg: str) -> None:
+        nonlocal step
+        step = progress_card.step_of(msg, step)
+        box.html(progress_card.html(title, msg, step, note))
+
+    show(message)
+    token = llm.progress.set(show)
+    try:
+        yield
+    finally:
+        llm.progress.reset(token)
+        box.empty()
 
 
 def _focus(bid: str) -> None:
@@ -1847,8 +1866,6 @@ def page_generation_running() -> None:
         _generation_interrupted(req)
         job['status'] = 'interrupted'
         st.rerun()
-    st.title('📝 학습지를 만들고 있어요')
-    st.write('초안 만들기 → 내용 검토 → 필요한 수정 순서로 진행해요. 완료되면 학습지 화면으로 이동합니다.')
     job['status'] = 'running'
     previous = ss.get('generation_diagnostics') if checkpoint else None
 
@@ -1913,10 +1930,12 @@ def _run_generation(req: dict, checkpoint: dict | None = None) -> None:
         return
     if checkpoint is None:
         ss.pop("pending_generation", None)
-    st.caption('초안은 최대 90초 동안 시도하고, 빨리 끝나면 남은 시간을 검토·수정에 이어 써요. 응답을 받으면 바로 진행하며, 전체 최대 대기는 약 3분 30초예요.' if not checkpoint
-               else '보관한 초안의 검토·수정만 최대 120초 동안 시도해요. 초안을 처음부터 다시 만들지 않아요.')
+    note = ('보관한 초안의 검토·수정만 최대 2분 동안 해요. 끝나면 학습지 화면으로 넘어가요.' if checkpoint
+            else '길어도 약 3분 30초 안에 끝나요. 끝나면 학습지 화면으로 넘어가요.')
     try:
-        with ai_status("보관한 초안의 검토를 이어가는 중" if checkpoint else ("학습지를 만드는 중" if kind == "single" else "융합 과제를 만드는 중")):
+        with generation_card("보관한 초안을 검토하고 있어요" if checkpoint else
+                             ("학습지를 만들고 있어요" if kind == "single" else "융합 과제를 만들고 있어요"),
+                             "AI에게 요청을 보내고 있어요…", note, step=1 if checkpoint else 0):
             if checkpoint:
                 result = llm.resume_generation(api_key=api_key, checkpoint=checkpoint, grade=req["grade"], model=model)
             elif kind == "single":
@@ -1953,7 +1972,7 @@ def _run_generation(req: dict, checkpoint: dict | None = None) -> None:
             subject = " · ".join(req["picks"])
             limits = "\n".join(curriculum.limits(req["grade"], s, curriculum.find(c)) for s, c in req["picks"].items())
         try:
-            with ai_status("다 만든 학습지를 검토하는 중"):
+            with generation_card("다 만든 학습지를 한 번 더 검토해요", "정답을 다시 확인하고 있어요…", note, step=1):
                 ws, notes = llm.review_worksheet(api_key=api_key, ws=ws, grade=req["grade"], subject=subject,
                                                  limits=limits, model=model)
             fixes += notes
