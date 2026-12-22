@@ -42,18 +42,23 @@ def _fresh_worksheet_modules() -> None:
 
 _fresh_worksheet_modules()
 
-from worksheet_maker import curriculum, diagnostics, diagrams, docform, extract, forms, hwpx, images, illustration, kinds, llm, progress_card, scenery, verify
+from worksheet_maker import arithmetic, curriculum, diagnostics, diagrams, docform, extract, forms, hwpx, images, illustration, kinds, llm, progress_card, recovery, scenery, verify
 from worksheet_maker.render import LEVELS, PER_PAGE, grade_level, level_key, render
 from worksheet_maker.saved import LoadError, unpack
 from worksheet_maker.schema import BLOCK_TYPES, IMAGE_SIZES, QUESTION_TYPES, Block, Worksheet
 from worksheet_maker.theme import THEME_OPTIONS, ACTIVE_PRESETS, PRESET_ORDER, Theme, exam_theme, list_themes, save_theme
 
 ENV_FILE = Path(__file__).parent / ".env"
-load_dotenv(ENV_FILE)
 SAMPLE = Path(__file__).parent / "examples" / "sample.json"
 # 이 컴퓨터에서 혼자 쓰는 실행(run.bat·포터블)만 HANJANG_LOCAL=1을 준다. 그 밖(인터넷 배포)은 여러 사람이 한 서버를 쓰므로
 # 키를 서버 .env에서 읽지 않고, 양식·모양을 서버 디스크에 저장하지 않는다(다른 사람에게 보이지 않게) — 내려받기로 대신한다.
 LOCAL = os.getenv("HANJANG_LOCAL") == "1"
+if LOCAL:
+    load_dotenv(ENV_FILE)
+
+PRIVACY = ("학생 이름·얼굴·성적·답안 등 개인을 알아볼 수 있는 정보는 빼 주세요. "
+           "AI 기능을 쓰면 요청과 관련 자료가 Google Gemini로 전송돼요. 무료 서비스에서는 "
+           "제품 개선에 쓰이거나 사람이 검토할 수 있어요. [구글 약관](https://ai.google.dev/gemini-api/terms#unpaid-services)")
 KEY_URL = "https://aistudio.google.com/apikey"
 
 
@@ -236,6 +241,10 @@ def _new_id() -> str:
 
 
 def set_worksheet(ws: Worksheet) -> None:
+    st.session_state.pop("manual_answers", None)
+    st.session_state.pop("math_set", None)
+    st.session_state.pop("recovery_off", None)
+    st.session_state.pop("ws_hist", None)
     st.session_state.pop("review_notes", None)  # 검토 결과는 그 학습지를 만든 직후에만 보여 준다
     st.session_state.pop("generation_notes", None)
     st.session_state.pop("generation_warnings", None)
@@ -415,6 +424,7 @@ with st.sidebar:
             "AI 모델", llm.GENERATION_MODELS, format_func=lambda m: llm.MODEL_LABELS.get(m, m), disabled=generation_busy,
             help="기본은 3.5 Flash Lite입니다. 모든 모델에서 같은 내용 검토를 거칩니다. 고른 모델이 붐비거나 오래 걸리면 다른 모델로 바꿔 시도합니다.",
         )
+    st.caption(PRIVACY)
     st.caption("도움말: 막히면 🏠 처음 화면으로 돌아가 다시 시작해도 만들던 학습지는 남아 있어요.")
 
 level = ss.doc_level = level_key(ss.doc_level)  # 예전 값(중·고등학교)은 5~6학년으로
@@ -626,6 +636,10 @@ def _open_saved(widget_key: str) -> None:
     except LoadError as e:
         ss.open_msg = ("error", str(e))
         return
+    _apply_saved(saved)
+
+
+def _apply_saved(saved) -> None:
     set_worksheet(saved.worksheet)
     if saved.theme:
         set_theme(saved.theme)
@@ -642,6 +656,38 @@ def _open_saved(widget_key: str) -> None:
                 "(예: 새 그림 기능)은 빠졌을 수 있어요. 내용을 확인한 뒤 고치고 저장하세요.") if saved.newer else \
         ("success", f"'{saved.worksheet.title}'을(를) 열었어요. 이어서 고치고 저장하세요.")
     ss.page = "result"
+
+
+_tab_copy = st.components.v2.component("hanjang_tab_copy", js=recovery.JS)
+
+
+def tab_copy(save=False):
+    if save and ss.get("recovery_off"):
+        st.button("이 탭에 임시 저장 다시 켜기", on_click=ss.pop, args=("recovery_off", None))
+        return
+    raw = None
+    if save:
+        raw = recovery.snapshot(current_worksheet(), current_theme(), ss.doc_level, ss.footer_text,
+                                ss.answers_on, current_form(), current_decoration(),
+                                warnings=ss.get("generation_warnings", []), per_page=ss.per_page_on,
+                                manual=ss.get("manual_answers", False) or not ss.auto_answer)
+    event = _tab_copy(key="tab_save" if save else "tab_open", data={"sheet": raw},
+                      on_open_change=lambda: None, on_cleared_change=lambda: None)
+    if getattr(event, "cleared", False):
+        ss.recovery_off = True
+        st.rerun()
+    if not save and (data := getattr(event, "open", None)):
+        try:
+            doc, warnings, per_page, manual = recovery.restore(data)
+        except (ValueError, TypeError, LoadError, RecursionError):
+            st.error("임시본을 읽지 못했어요. 따로 받은 학습지 파일을 열어 주세요.")
+            return
+        _apply_saved(doc)
+        ss.generation_warnings = warnings
+        ss.manual_answers = manual
+        ss.per_page_on = per_page
+        ss.p_msg = ("warning", "임시본을 열었어요. 정답과 검토 안내를 다시 확인해 주세요.")
+        st.rerun()
 
 
 def _snippet(b: dict) -> str:
@@ -723,7 +769,7 @@ _ANSWER_ONLY = ("선생님이 이 문항의 문제 글·선택지를 직접 고�
 def _content_changed(bid: str) -> None:
     """문제 글·선택지를 손으로 고치면: 그 칸을 펼쳐 두고, 켜져 있으면 정답·해설 다시 맞추기를 예약한다(값이 저장된 뒤에 한다)."""
     ss.open_id = bid
-    if ss.get("auto_answer", True):
+    if ss.get("auto_answer", True) and not ss.get("manual_answers"):
         pending = ss.setdefault("answer_pending", [])
         if bid not in pending:
             pending.append(bid)
@@ -1050,7 +1096,7 @@ def block_list() -> None:
 
         # 3구역: 접이식 보조 설정 (정답·해설 / 그림 / 종류·순서·삭제)
         if ans_fields:
-            auto_tag = " · 자동 맞춤 켜짐" if ss.get("auto_answer", True) and b["type"] in _ANSWER_TYPES else ""
+            auto_tag = " · 자동 맞춤 켜짐" if ss.get("auto_answer", True) and not ss.get("manual_answers") and b["type"] in _ANSWER_TYPES else ""
             with st.expander(f"✅ 정답 · 해설 · 답 칸{auto_tag}", expanded=False):
                 for field, label in ans_fields:
                     _render_field(b, bid, field, label)
@@ -1540,6 +1586,7 @@ def _form_new_expander(form: forms.Form | None, saved: list[str]) -> None:
                    "그 양식 모양(번호·칸 색·답 줄)으로 넣어요. 쪽 수 제한 없이 이어져요. "
                    "**한글(HWPX)** 은 표·글꼴까지 그대로 읽어 가장 정확하고, PDF·사진은 AI가 첫 쪽을 살펴 나눠요. "
                    "HWP는 한글에서 '다른 이름으로 저장 → HWPX'로 바꿔 올리면 가장 좋아요.")
+        st.caption(PRIVACY)
         up = st.file_uploader("양식 파일 (한글 HWPX·HWP·PDF·사진)", type=["hwpx", "hwp", "pdf", "png", "jpg", "jpeg", "webp"],
                               key="form_up")
         with st.form("form_new", border=False):
@@ -2181,17 +2228,99 @@ def _show_nl_msg() -> None:
         st.info(md(ss.nl_msg))
 
 
+def _open_math(sheets, settings, label):
+    set_worksheet(sheets[label])
+    ss.manual_answers = True
+    ss.math_set = (sheets, settings, label)
+    ss.doc_level = grade_level(settings["grade"])
+    ss.last_req = None
+    ss.open_id = None
+    go("result")
+
+
+def _switch_math(label):
+    sheets, settings, previous = ss.math_set
+    sheets[previous] = current_worksheet()
+    _open_math(sheets, settings, label)
+
+
+def _make_math(settings):
+    try:
+        sheets = arithmetic.make(**settings)
+    except ValueError as exc:
+        st.error(str(exc))
+        return
+    ss.answers_on = True
+    _open_math(sheets, settings, next(iter(sheets)))
+    st.rerun()
+
+
+def page_math():
+    st.markdown("## 🧮 수학 바로 만들기")
+    st.caption("AI 키가 필요 없어요. 숫자와 정답을 한장에서 계산해요. 학년 안에서도 이미 배운 단원을 골라 주세요.")
+    prev = ss.get("math_settings", {})
+    with st.container(border=True):
+        a, b = st.columns([1, 2])
+        grade = a.selectbox("학년", range(1, 7), index=prev.get("grade", 3)-1, format_func=lambda g: f"{g}학년")
+        topics = arithmetic.TOPICS[grade]
+        topic = b.selectbox("배울 내용", topics, index=topics.index(prev["topic"]) if prev.get("topic") in topics else 0,
+                            key=f"arith_topic_{grade}")
+        mode = st.radio("만들 학습지", arithmetic.MODES, horizontal=True,
+                        index=arithmetic.MODES.index(prev.get("mode", arithmetic.MODES[0])))
+        count = st.number_input("한 장에 몇 문제씩 만들까요?", 1, 30, value=prev.get("count", 10))
+        difficulty = "보통"
+        if mode != arithmetic.MODES[1]:
+            difficulty = st.radio("난이도", arithmetic.LEVELS, horizontal=True,
+                                  index=arithmetic.LEVELS.index(prev.get("difficulty", "보통")))
+        choices = arithmetic.options(grade, topic)
+        condition = None
+        if topic == arithmetic.DIV:
+            condition = st.radio("나머지", choices, horizontal=True, index=int(prev.get("condition") == choices[1]))
+        elif grade == 1:
+            st.caption("받아올림·받아내림 없는 덧셈과 뺄셈만 나와요.")
+        elif choices and mode != arithmetic.MODES[1]:
+            name = "받아올림" if topic == arithmetic.ADD else "받아내림"
+            opts = [None, *choices]
+            condition = st.radio(name, opts, horizontal=True, format_func=lambda n: "난이도에 맞게" if n is None else f"{n}번",
+                                 index=opts.index(prev.get("condition")) if prev.get("condition") in opts else 0)
+            if condition is not None:
+                st.caption("직접 고른 횟수를 난이도보다 먼저 적용해요.")
+        if ss.get("form"):
+            st.caption("현재 선택한 내 양식을 그대로 사용해요. 완성 화면의 디자인 탭에서 바꿀 수 있어요.")
+        if ss.ws["blocks"]:
+            st.caption("새로 만들면 이전 학습지와 임시본이 바뀌어요. 필요한 파일은 먼저 받아 두세요.")
+        if st.button("🧮 문제와 정답 만들기", type="primary", width="stretch"):
+            ss.math_settings = dict(grade=grade, topic=topic, count=count, difficulty=difficulty, mode=mode, condition=condition)
+            _make_math(ss.math_settings)
+    st.button("처음으로", on_click=go, args=("home",))
+
+
+def math_panel():
+    sheets, _, active = ss.math_set
+    if len(sheets) > 1:
+        for col, label in zip(st.columns(len(sheets)), sheets):
+            col.button(label, key=f"math_{label}", disabled=label == active, width="stretch",
+                       on_click=_switch_math, args=(label,))
+        st.caption("아래에서 한 장씩 파일을 받으세요. 새로고침하면 마지막으로 본 한 장만 복구할 수 있어요.")
+    st.caption("수학 문제를 직접 고치면 정답도 함께 확인해 주세요. 이 학습지에서는 AI가 자동으로 답을 바꾸지 않아요.")
+
+
 def page_home() -> None:
     st.markdown("# 📝 한장")
-    st.markdown("#### 클릭 몇 번이면, 교육과정에 맞는 **A4 학습지와 정답지**가 완성돼요.")
+    tab_copy()
+    st.button("🧮 수학 바로 만들기 · AI 키 없이", key="home_math", type="primary", width="stretch",
+              on_click=go, args=("math",))
+    st.caption("1~6학년 연산 연습지 · 난이도별 세 장 · A형과 B형 평가지")
+    st.markdown("#### AI로 학습지 만들기")
     if not api_key:
         with st.container(border=True):
-            st.markdown("### 🔑 먼저 Gemini API 키를 넣어 주세요")
-            st.caption("학습지는 구글 Gemini AI로 만들어요. 키는 무료로 받을 수 있고, 한 번만 하면 돼요. "
+            st.markdown("### 🔑 AI로 만들 때는 Gemini API 키를 넣어 주세요")
+            st.caption("말로 주문하기와 AI 문제 만들기에 필요해요. 키는 무료로 받을 수 있고, 한 번만 하면 돼요. "
                        "넣은 키는 왼쪽 🔑 Gemini API 키 칸에 들어가요.")
             key_help()
     with st.container(border=True):
         st.markdown("### 💬 말로 주문하기")
+        st.caption(PRIVACY)
         with st.form("nl_form", border=False):
             text = st.text_input("어떤 학습지가 필요한지 편하게 적어 주세요", key="nl_text",
                                  placeholder="예: 3학년 수학 덧셈과 뺄셈이랑 국어 발표 관련 내용으로 만들어 줘")
@@ -2379,6 +2508,7 @@ def page_tools() -> None:
 
 def tool_material() -> None:
     st.markdown("#### 📄 파일·글로 만들기")
+    st.info(PRIVACY)
     uploads = st.file_uploader("파일 올리기 (PDF·사진·HWPX·DOCX·TXT, 여러 개 가능)", type=extract.SUPPORTED,
                                accept_multiple_files=True, key="mat_files")
     with st.form("mat_form", border=False):
@@ -2407,6 +2537,7 @@ def tool_material() -> None:
 
 def tool_reference() -> None:
     st.markdown("#### 🖼️ 마음에 드는 학습지 따라 만들기")
+    st.info(PRIVACY)
     uploads = st.file_uploader("참고할 학습지 사진·PDF", type=extract.VISUAL_TYPES, accept_multiple_files=True, key="ref_files")
     if uploads:
         imgs = [u for u in uploads if not u.name.lower().endswith(".pdf")]
@@ -2825,12 +2956,19 @@ def page_result() -> None:
         with st.expander(f"🔍 검토하며 바로잡은 것 {len(fixes)}개 — 눌러서 보기"):
             st.markdown("\n".join(f"- {md(f)}" for f in fixes))
     filename = re.sub(r'[\\/:*?"<>|\s]+', "_", ws.title).strip("_") or "worksheet"
+    if ss.get("math_set"):
+        math_panel()
     a1, a2 = st.columns(2)
     a1.download_button("💾 인쇄·저장용 파일 받기", html, file_name=f"{filename}.html", mime="text/html", type="primary", width="stretch",
                        help="저장한 파일을 크롬·엣지로 열어 인쇄하세요. 한장에서 다시 열어 고칠 수도 있어요.")
     with a2.popover("🔄 다시 만들기", width="stretch"):
         req = ss.get("last_req")
-        if req:
+        if ss.get("math_set"):
+            st.caption("모든 장의 문제가 바뀌어요. 고친 내용은 먼저 파일로 받아 두세요.")
+            if st.button("같은 조건으로 숫자 바꾸기", width="stretch"):
+                _make_math(ss.math_set[1])
+            st.button("수학 설정 바꾸기", on_click=go, args=("math",), width="stretch")
+        elif req:
             st.caption("새 문제를 만들면 지금 학습지를 대신해요. 고친 내용을 남기려면 먼저 파일을 저장하세요.")
             if not api_key:
                 st.info("왼쪽 API 키 칸에 키를 넣으면 다시 만들 수 있어요.")
@@ -2902,10 +3040,13 @@ def page_result() -> None:
                       key="w_per_page", on_change=_sync, args=("per_page_on", "w_per_page"),
                       help="문제가 많으면 다음 쪽으로 넘기고, 쪽에 남는 높이를 문제마다 나눠 아래에 풀 공간을 둬요. "
                            "연습 문제지·놀이 학습지는 촘촘한 그대로예요.")
-            st.toggle("✍️ 문제를 직접 고치면 정답·해설도 AI가 바로 다시 맞추기", value=ss.get("auto_answer", True),
-                      key="w_auto_answer", on_change=_sync, args=("auto_answer", "w_auto_answer"),
-                      help="문제 글이나 선택지를 고칠 때마다 AI가 정답·해설만 새로 써요(문제 글은 그대로). 계산 문제는 프로그램이 한 번 더 "
-                           "검산해요. 끄면 정답·해설은 직접 고쳐야 해요.")
+            if ss.get("manual_answers"):
+                st.caption("정답·해설은 직접 고쳐 주세요. AI 자동 맞춤이 꺼져 있어요.")
+            else:
+                st.toggle("✍️ 문제를 직접 고치면 정답·해설도 AI가 바로 다시 맞추기", value=ss.get("auto_answer", True),
+                          key="w_auto_answer", on_change=_sync, args=("auto_answer", "w_auto_answer"),
+                          help="문제 글이나 선택지를 고칠 때마다 AI가 정답·해설만 새로 써요(문제 글은 그대로). 계산 문제는 프로그램이 한 번 더 "
+                               "검산해요. 끄면 정답·해설은 직접 고쳐야 해요.")
             st.segmented_control("글자 크기·답 칸 (학년)", list(LEVEL_CHOICES), default=ss.doc_level, key="w_level_r",
                                  format_func=LEVEL_CHOICES.get, on_change=_sync, args=("doc_level", "w_level_r"))
             with st.expander("모양 세부 조정·저장"):
@@ -2946,6 +3087,8 @@ elif page in ("s1", "s2", "s3"):
     page_single(int(page[1]))
 elif page in ("f1", "f2", "f3"):
     page_fusion(int(page[1]))
+elif page == "math":
+    page_math()
 elif page == "tools":
     page_tools()
 elif page == "review_pending":
@@ -2955,4 +3098,7 @@ elif page == 'generation_running':
 elif page == 'generation_failed':
     page_generation_failed()
 else:
+    copy_area = st.container()
     page_result()
+    with copy_area:
+        tab_copy(save=True)
