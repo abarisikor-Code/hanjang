@@ -1,4 +1,4 @@
-"""국어·영어·사회·과학 전문 문제 엔진 (AI 키 없이 결정론적 규칙·도식으로 생성).
+"""국어·영어·사회·과학과 생활 속 수학 문제 엔진 (AI 키 없이 결정론적 규칙·도식으로 생성).
 
 2022 개정 초등 교육과정 학년 범위를 지키며, 지도·온도계·눈금실린더·저울·그래프·
 회로·순환·연표·말풍선·그림 카드는 숫자·좌표·정답·해설을 한 번에 계산해 맞춘다.
@@ -50,6 +50,23 @@ TOPICS: dict[str, dict[int, tuple[str, ...]]] = {
         6: ("관찰·한살이 차례", "실험 결과 그래프 해석", "전기 회로 판단"),
     },
 }
+
+
+# 생활 속 수학은 계산식 대신 그림·기록을 읽으므로 다른 과목과 같은 방식으로 만든다.
+TOPICS["수학"] = {
+    1: ("시계 읽기",),
+    2: ("시계 읽기", "동전과 지폐 세기", "길이 바꾸기"),
+    3: ("동전과 지폐 세기", "길이 바꾸기", "그림그래프 읽기"),
+    4: ("막대그래프 읽기", "꺾은선그래프 읽기"),
+    5: ("직사각형의 둘레와 넓이", "자료의 평균"),
+    6: ("백분율 구하기", "직육면체의 부피"),
+}
+for _grade in GRADES["국어"]:
+    TOPICS["국어"][_grade] += ("안내문에서 정보 찾기",)
+for _grade in GRADES["영어"]:
+    TOPICS["영어"][_grade] += ("영어로 수 읽기", "영어로 시각 읽기")
+    TOPICS["사회"][_grade] += ("교통과 통신" if _grade == 3 else "예산에 맞게 고르기",)
+    TOPICS["과학"][_grade] += ("식물 관찰 기록 읽기",)
 
 
 def _choice_block(body: str, correct: str, wrongs: list[str], solution: str, rng: Random,
@@ -449,7 +466,7 @@ _HISTORY_EVENTS: list[tuple[str, str, str]] = [
     ("신라의 삼국 통일", "676년", "신라가 당나라 군대를 몰아내고 삼국 통일을 이루었어요."),
     ("발해 건국", "698년", "대조영이 고구려 유민과 말갈족을 모아 발해를 세웠어요."),
     ("고려 건국", "918년", "왕건이 후삼국 시대를 정리하며 고려를 세웠어요."),
-    ("조선 건국", "1392년", "이성계가 한양을 도읍으로 조선을 세웠어요."),
+    ("조선 건국", "1392년", "이성계가 조선을 세웠고 이후 도읍을 한양으로 옮겼어요."),
     ("훈민정음 창제", "1443년", "세종 대왕이 백성을 위해 훈민정음을 만들었어요."),
     ("임진왜란 발발", "1592년", "일본의 침략에 맞서 이순신 장군과 의병이 싸웠어요."),
     ("3·1 운동", "1919년", "온 겨레가 일제에 맞서 독립 만세를 외쳤어요."),
@@ -471,12 +488,13 @@ def _gen_social(grade: int, topic: str, count: int, difficulty: str, rng: Random
     if topic == "방위와 위치":
         four_dirs = ["북", "동", "남", "서"]
         eight_dirs = ["북", "남", "동", "서", "북동", "북서", "남동", "남서"]
+        use_8 = grade >= 4 and difficulty != "쉬움"
+        dirs = eight_dirs if use_8 else four_dirs
+        directions = rng.sample(dirs, (count+2)//3)
         for i in range(count):
             if i % 3 == 0:
                 # 방위표 빈칸 맞히기
-                use_8 = (grade >= 4 and difficulty != "쉬움")
-                dirs = eight_dirs if use_8 else four_dirs
-                target = rng.choice(dirs)
+                target = directions[i//3]
                 others = [d for d in dirs if d != target]
                 rng.shuffle(others)
                 fig = {"kind": "compass", "directions": 8 if use_8 else 4, "hide": [target]}
@@ -663,12 +681,15 @@ def _gen_science(grade: int, topic: str, count: int, difficulty: str, rng: Rando
     blocks: list[Block] = []
     if topic == "측정 도구 읽기":
         items_w = [("🍎", "사과"), ("🍐", "배"), ("🍉", "수박"), ("📦", "상자"), ("📚", "책"), ("⚽", "공")]
+        temperatures = rng.sample(range(4, 39, 2 if difficulty != "어려움" else 1), (count+2)//3)
+        volumes = rng.sample(range(15, 96, 5 if difficulty == "쉬움" else 2), (count+1)//3)
+        pairs = rng.sample([(left, right) for left in items_w for right in items_w if left != right], count//3)
         for i in range(count):
             kind = i % 3
             if kind == 0:
                 # 온도계 읽기 (눈금 위에 정확히 떨어지게)
                 step = 10
-                val = rng.choice(range(4, 39, 2 if difficulty != "어려움" else 1))
+                val = temperatures[i//3]
                 fig = {"kind": "thermometer", "min": 0, "max": 40, "step": step, "value": val, "unit": "°C", "show_reading": False}
                 blocks.append(Block(
                     type="short_answer",
@@ -679,7 +700,7 @@ def _gen_science(grade: int, topic: str, count: int, difficulty: str, rng: Rando
                 ))
             elif kind == 1:
                 # 눈금실린더 읽기
-                val = rng.choice(range(15, 96, 5 if difficulty == "쉬움" else 2))
+                val = volumes[i//3]
                 fig = {"kind": "cylinder", "max": 100, "step": 10, "value": val, "unit": "mL", "show_reading": False}
                 blocks.append(Block(
                     type="short_answer",
@@ -690,7 +711,7 @@ def _gen_science(grade: int, topic: str, count: int, difficulty: str, rng: Rando
                 ))
             else:
                 # 윗접시 저울 무게 비교
-                (le, ln), (re_, rn) = rng.sample(items_w, 2)
+                (le, ln), (re_, rn) = pairs[i//3]
                 tilt = rng.choice(["left", "right", "even"])
                 fig = {
                     "kind": "balance",
@@ -717,7 +738,7 @@ def _gen_science(grade: int, topic: str, count: int, difficulty: str, rng: Rando
             hide_idx = rng.randrange(len(labels))
             ans = labels[hide_idx]
             fig = {"kind": "cycle", "labels": labels, "emojis": emojis, "loop": loop, "hide": [hide_idx + 1]}
-            other_labels = [lab for _, _, labs, _, _, _ in _CYCLES for lab in labs if lab != ans]
+            other_labels = [lab for _, _, labs, _, _, _ in eligible for lab in labs if lab != ans]
             rng.shuffle(other_labels)
             wrongs = list(dict.fromkeys(other_labels))[:3]
             blocks.append(_choice_block(
@@ -725,6 +746,15 @@ def _gen_science(grade: int, topic: str, count: int, difficulty: str, rng: Rando
                 ans, wrongs, f"□ 자리에 들어갈 단계는 '{ans}'예요. {desc}", rng, figure=fig,
             ))
     elif topic == "실험 결과 그래프 해석":
+        if grade == 3:
+            for day in rng.sample(range(1, 16), count):
+                labels = ["가", "나", "다"]
+                vals = rng.sample(range(10, 39), 3)
+                fig = {"kind":"pictograph", "labels":labels, "values":vals, "unit":"개", "emoji":"🌱"}
+                blocks.append(Block(type="short_answer", body=f"씨를 심은 지 {day+5}일째, 세 화분에서 싹이 난 씨의 수를 조사했어요. 가장 많은 화분과 가장 적은 화분은 몇 개 차이인가요?",
+                                    figure=fig, answer=f"{max(vals)-min(vals)}개",
+                                    solution=f"큰 그림은 10개, 작은 그림은 1개예요. {max(vals)} − {min(vals)} = {max(vals)-min(vals)}"))
+            return blocks
         for i in range(count):
             gkind, title, labels, unit, (lo, hi), desc = _GRAPH_EXPERIMENTS[i % len(_GRAPH_EXPERIMENTS)]
             # 항목별 서로 다른 값 4개 생성 (현실적인 추세 반영)
@@ -735,7 +765,7 @@ def _gen_science(grade: int, topic: str, count: int, difficulty: str, rng: Rando
             elif "기온" in title:
                 vals = [vals[0], vals[2], vals[3], vals[1]]
             fig = {
-                "kind": "bar_chart" if gkind == "bar" else "line_chart",
+                "kind": "bar_chart" if gkind == "bar" else "line_chart", "show_values":True,
                 "title": title, "labels": labels, "values": vals, "unit": unit,
             }
             ask_mode = i % 3
@@ -790,8 +820,162 @@ def _gen_science(grade: int, topic: str, count: int, difficulty: str, rng: Rando
     return blocks
 
 
+_NUMBERS = "zero one two three four five six seven eight nine ten eleven twelve".split()
+_TRANSPORT = {
+    "가마": "사람이 앞뒤에서 긴 막대를 어깨에 메고 한 사람을 옮겼어요.",
+    "소달구지": "소가 바퀴 달린 수레를 끌어 짐을 날랐어요.",
+    "기차": "여러 칸을 이어 철길 위로 달려요.",
+    "여객기": "공항에서 출발해 사람을 태우고 하늘을 날아요.",
+    "봉수": "높은 곳에서 연기나 불빛으로 멀리 소식을 알렸어요.",
+    "편지": "종이에 소식을 적고 봉투에 넣어 우체통에 넣었어요.",
+    "영상 통화": "멀리 있는 가족과 화면으로 얼굴을 보면서 바로 이야기해요.",
+    "문자 메시지": "휴대 전화로 짧은 글을 써서 상대의 전화번호로 바로 보내요.",
+}
+_EVENTS = ("책 나눔", "인형극", "동화 읽기", "음악회", "그림 전시", "보물찾기",
+           "종이접기", "꽃 심기", "동요 부르기", "별 보기", "책갈피 만들기", "그림 그리기")
+
+
+def _real_math(topic, grade, level, rng):
+    def question(body, answer, why, **figure):
+        return Block(type="short_answer", body=body, answer=answer, solution=why, figure=figure)
+
+    if topic == "시계 읽기":
+        h = rng.randint(1, 12)
+        step = 30 if grade == 1 else (10, 5, 1)[level]
+        m = rng.randrange(0, 60, step)
+        minute = f" {m}분" if m else ""
+        hour_hint = f"짧은바늘이 {h}시를 지나 다음 숫자 쪽으로 움직였어요." if m else f"짧은바늘이 가리키는 수는 {h}입니다."
+        return question("시계를 보고 시각을 쓰세요.", f"{h}시{minute}",
+                        f"{hour_hint} 긴바늘이 가리키는 눈금은 {m}분이에요.",
+                        kind="clock", hour=h, minute=m)
+    if topic == "동전과 지폐 세기":
+        high, low = ((100, 10), (500, 100), (1000, 500))[level]
+        x, y = rng.randint(1, 5), rng.randint(1, 6)
+        return question("두 종류의 돈을 모두 세면 얼마인가요?", f"{high*x+low*y}원",
+                        f"{high}원짜리 {x}{'장' if high == 1000 else '개'}는 {high*x}원, {low}원짜리 {y}개는 {low*y}원이에요. 두 금액을 더해요.",
+                        kind="scene", counts=[x, y], emojis=["💵" if high == 1000 else "🪙", "🪙"],
+                        labels=[f"{high}원짜리", f"{low}원짜리"])
+    if topic == "길이 바꾸기":
+        major, minor, factor = ("m", "cm", 100) if grade == 2 else ("cm", "mm", 10)
+        a, b = rng.randint(1, 9), rng.randint(1, factor-1)
+        total = a*factor+b
+        long = f"{a} {major} {b} {minor}"
+        short = f"{total} {minor}"
+        body, ans = (f"끈의 길이가 {long}입니다. 몇 {minor}인가요?", short)
+        if level == 2:
+            body, ans = f"끈의 길이가 {short}입니다. 몇 {major} 몇 {minor}인가요?", long
+        return question(body, ans, f"1 {major} = {factor} {minor}이므로 {long} = {short}입니다.")
+    if topic == "직사각형의 둘레와 넓이":
+        b, a = sorted(rng.sample(range(2, (12, 21, 40)[level]), 2))
+        area = rng.choice([True, False])
+        return question("직사각형의 " + ("넓이를 구하세요." if area else "둘레를 구하세요."),
+                        f"{a*b} cm²" if area else f"{2*(a+b)} cm",
+                        f"가로와 세로를 곱해요. {a} × {b} = {a*b}" if area else
+                        f"마주 보는 변의 길이가 같아요. ({a} + {b}) × 2 = {2*(a+b)}",
+                        kind="shape", shape="rectangle", side_labels=[f"{a} cm", f"{b} cm"])
+    if topic == "직육면체의 부피":
+        a, b, c = rng.sample(range(2, (8, 13, 21)[level]), 3)
+        return question(f"직육면체 상자의 가로는 {a} cm, 세로는 {b} cm, 높이는 {c} cm입니다. 부피를 구하세요.",
+                        f"{a*b*c} cm³", f"밑면의 넓이에 높이를 곱해요. {a} × {b} × {c} = {a*b*c}")
+    if topic == "백분율 구하기":
+        total = rng.choice(((10, 100), (20, 50), (25, 40))[level])
+        n = rng.randrange(2, total, 2) if total == 40 else rng.randrange(1, total)
+        pct = n*100//total
+        return question(f"목표 {total}쪽 중 {n}쪽을 읽었어요. 목표의 몇 %를 읽었나요?",
+                        f"{pct}%", f"읽은 쪽수를 목표 쪽수로 나누고 100을 곱해요. {n} ÷ {total} × 100 = {pct}")
+    vals = rng.sample(range(2, (12, 22, 42)[level]), 4)
+    if topic == "자료의 평균":
+        vals[vals.index(max(vals))] += -sum(vals) % 4
+        return question("나흘 동안 하루에 읽은 쪽수는 평균 몇 쪽인가요?", f"{sum(vals)//4}쪽",
+                        f"나흘 동안 읽은 {sum(vals)}쪽을 4로 나눠요.", kind="bar_chart",
+                        show_values=True, title="날마다 읽은 쪽수", labels=list("월화수목"), values=vals, unit="쪽")
+    line = topic == "꺾은선그래프 읽기"
+    labels = ["월요일", "화요일", "수요일", "목요일"] if line else ["동화", "만화", "과학", "역사"]
+    i, j = rng.sample(range(4), 2)
+    if line:
+        i, j = sorted((i, j))
+    diff = abs(vals[i]-vals[j])
+    return question(f"대출 권수를 비교하세요. ‘{labels[i]}’, ‘{labels[j]}’ 두 항목은 몇 권 차이인가요?",
+                    f"{diff}권", f"두 값 {vals[i]}권과 {vals[j]}권 중 큰 값에서 작은 값을 빼요.",
+                    kind="pictograph" if grade == 3 else "line_chart" if line else "bar_chart",
+                    labels=labels, values=vals, unit="권", show_values=True, title="도서관 대출 권수", emoji="📕", big=10)
+
+
+def _everyday(subject, grade, topic, count, level, rng):
+    if subject == "수학":
+        result = []
+        seen = set()
+        for _ in range(500):
+            b = _real_math(topic, grade, level, rng)
+            key = (b.body, repr(b.figure))
+            if key not in seen:
+                result.append(b)
+                seen.add(key)
+            if len(result) == count:
+                return result
+        raise ValueError("서로 다른 문제가 부족해요. 문제 수를 줄여 주세요.")
+    blocks = []
+    if topic == "안내문에서 정보 찾기":
+        places = ["공원", "도서관", "놀이터", "마을 회관"]
+        days = ["월요일", "화요일", "수요일", "목요일"]
+        for i, event in enumerate(rng.sample(_EVENTS, count)):
+            place, day = rng.choice(places), rng.choice(days)
+            hour = rng.randint(1, 5)
+            info = f"{day} 오후 {hour}시에 {place}에서 만나요."
+            if grade >= 3 and level:
+                info = f"처음에는 {rng.choice([x for x in places if x != place])}에서 만나기로 했어요. 장소가 바뀌었어요. " + info
+            if grade >= 5 and level == 2:
+                info += f" 비가 오면 {rng.choice([d for d in days if d != day])}로 미룹니다. 오늘은 맑아요."
+            ask_place = i % 2 == 0
+            pool, ans = (places, place) if ask_place else (days, day)
+            question = "어디에서 만나나요?" if ask_place else "무슨 요일에 만나나요?"
+            blocks.append(_choice_block(f"【{event}】 {info}\n{question}", ans, [x for x in pool if x != ans],
+                                        f"‘{day} 오후 {hour}시에 {place}에서’라는 말에 답이 있어요.", rng))
+    elif topic in ("영어로 수 읽기", "영어로 시각 읽기"):
+        clock = topic == "영어로 시각 읽기"
+        for n in rng.sample(range(1, 13), count):
+            fig = ({"kind":"clock", "hour":n, "minute":0} if clock else
+                   {"kind":"groups", "groups":1, "per_group":n, "item":rng.choice(["star","circle","🍎"])})
+            choices = [f"It's {_NUMBERS[j]} o'clock." if clock else _NUMBERS[j] for j in range(1, 13)]
+            ans = choices.pop(n-1)
+            blocks.append(_choice_block("시각에 맞는 영어 문장을 고르세요." if clock else "그림의 개수를 영어로 고르세요.",
+                                        ans, rng.sample(choices, 2 if level == 0 else 3),
+                                        f"숫자 {n}의 영어 표현은 {_NUMBERS[n]}입니다." + (" 정각에는 o'clock을 붙여요." if clock else ""), rng, fig))
+    elif topic == "교통과 통신":
+        for name in rng.sample(list(_TRANSPORT), count):
+            others = [k for k in _TRANSPORT if k != name]
+            blocks.append(_choice_block(_TRANSPORT[name] + " 무엇일까요?", name, rng.sample(others, 3),
+                                        f"이 설명에 맞는 수단은 {name}입니다.", rng))
+    elif topic == "예산에 맞게 고르기":
+        for amount in rng.sample(range(10, 51), count):
+            money = amount * 100
+            labels = ["가", "나", "다", "라"]
+            prices = rng.sample(range(amount-6, amount), 3) + [amount+2]
+            sizes = rng.sample(range(2, 10), 3) + [10]
+            best = sizes.index(max(sizes[:3]))
+            options = [f"{k} · {n}자루에 {p*100}원" for k,n,p in zip(labels,sizes,prices)]
+            ans = options.pop(best)
+            blocks.append(_choice_block(f"연필을 한 묶음만 사요. {money}원 안에서 가장 많은 연필을 살 수 있는 묶음은?",
+                                        ans, options, f"예산을 넘는 묶음을 빼고 비교하면 {sizes[best]}자루가 가장 많아요.", rng))
+    elif topic == "식물 관찰 기록 읽기":
+        for a in rng.sample(range(1, 14), count):
+            b, c = a+rng.randint(1, 4), rng.randint(1, 5)
+            name = rng.choice(["강낭콩", "해바라기", "봉선화"])
+            start = a if level == 2 else b
+            blocks.append(Block(type="short_answer",
+                body=f"{name}의 키를 기록했어요. {'월' if level == 2 else '수'}요일부터 금요일까지 몇 cm 자랐나요?",
+                figure={"kind":"dialogue","names":["민서","하늘"],"emojis":["👧","👦"],
+                        "texts":[f"월요일 {a} cm, 수요일 {b} cm였어.", f"금요일은 {b+c} cm야."]},
+                answer=f"{b+c-start} cm", solution=f"마지막 키에서 처음 키를 빼요. {b+c} − {start} = {b+c-start}"))
+    return blocks
+
+
 def max_count(subject: str, grade: int, topic: str) -> int:
     """중복 없이 뽑을 수 있는 적정 최대 문항 수."""
+    if topic == "교통과 통신":
+        return len(_TRANSPORT)
+    if topic in ("영어로 수 읽기", "영어로 시각 읽기", "안내문에서 정보 찾기"):
+        return 12
     if subject == "국어":
         if topic == "문장 순서 배열":
             return len(_KO_ORDER[_band(grade)])
@@ -803,7 +987,7 @@ def max_count(subject: str, grade: int, topic: str) -> int:
     if subject == "영어":
         if topic == "대화·문장 완성":
             return len(_EN_DIALOG_34 if grade <= 4 else _EN_DIALOG_56)
-        return len(_EN_WORDS_34 if grade <= 4 else _EN_WORDS_56)
+        return min(20, len(_EN_WORDS_34 if grade <= 4 else _EN_WORDS_56))
     if subject == "과학":
         if topic == "관찰·한살이 차례":
             return min(8, len([c for c in _CYCLES if c[0] <= grade]) or 2)
@@ -815,6 +999,9 @@ def max_count(subject: str, grade: int, topic: str) -> int:
 
 
 def _build_one(subject: str, grade: int, topic: str, count: int, difficulty: str, rng: Random) -> list[Block]:
+    if subject == "수학" or topic in ("영어로 수 읽기", "영어로 시각 읽기", "안내문에서 정보 찾기",
+                                     "교통과 통신", "예산에 맞게 고르기", "식물 관찰 기록 읽기"):
+        return _everyday(subject, grade, topic, count, LEVELS.index(difficulty), rng)
     if subject == "국어":
         return _gen_korean(grade, topic, count, difficulty, rng)
     if subject == "영어":
@@ -860,6 +1047,7 @@ def make(
             kind="test" if exam else "standard",
             subject=subject,
             unit=f"{grade}학년 · {topic}",
+            lesson="" if exam else "집에서 연습",
             title=f"{topic} · {label}",
             goals=[f"{grade}학년 {subject} 「{topic}」 핵심 내용을 정확히 익힐 수 있어요."],
             blocks=blocks,
@@ -903,7 +1091,8 @@ def replace_blocks(
             # 동적 생성 과목(사회 지도·과학 측정/그래프)은 새 시드로 한 번 더 뽑는다
             extra = _build_one(subject, grade, topic, min(6, cap), lv, Random(rng.randrange(1_000_000)))
             picked = next((cand for cand in extra if _sig(cand) != old_sig and _sig(cand) not in existing), None)
-        if picked is not None:
-            out.blocks[idx] = picked
-            existing.add(_sig(picked))
+        if picked is None:
+            raise ValueError("겹치지 않는 새 문제가 부족해요. 문제 수를 줄이거나 다른 단원을 골라 주세요.")
+        out.blocks[idx] = picked
+        existing.add(_sig(picked))
     return out

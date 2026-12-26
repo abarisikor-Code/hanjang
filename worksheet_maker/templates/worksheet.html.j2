@@ -76,9 +76,14 @@ html, body { background: #fff; overflow: hidden; }
   </div>
   <h1 class="ws-title">{{ ws.title }}{% if art %}{{ art.mini }}{% endif %}</h1>
   <div class="ws-student">
+    {% if ws.lesson in ("집에서 연습", "융합 미션", "마무리 확인") %}
+    <span><i class="fill"></i>월</span>
+    <span><i class="fill"></i>일</span>
+    {% else %}
     <span><i class="fill"></i>학년</span>
     <span><i class="fill"></i>반</span>
     <span><i class="fill"></i>번</span>
+    {% endif %}
     <span>이름 <i class="fill name"></i></span>
   </div>
   {% if ws.kind == "test" %}<div class="ws-score"><span>점수</span><i></i><span>/ 100</span></div>

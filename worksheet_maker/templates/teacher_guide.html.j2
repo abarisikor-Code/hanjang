@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{ ws.title }} — 교사용 수업 가이드</title>
+<title>{{ ws.title }} — 부모용 정답과 설명</title>
 <style>
 :root { {{ theme_vars }} }
 @page { size: A4; margin: 15mm 15mm 16mm; }
@@ -89,11 +89,11 @@ body {
 </style>
 </head>
 <body>
-<button class="print-btn" type="button" onclick="window.print()">교사용 가이드 인쇄</button>
+<button class="print-btn" type="button" onclick="window.print()">정답과 설명 인쇄</button>
 <main class="sheet">
   <header class="hdr">
     <div class="hdr-bar">
-      <span>교사용 수업 가이드 · 정답 및 발문</span>
+      <span>부모용 정답과 설명</span>
       <span>{{ ws.subject }}{% if ws.subject and ws.unit %} · {% endif %}{{ ws.unit }}</span>
     </div>
     <div class="hdr-main">
@@ -108,7 +108,7 @@ body {
 
   {% if ws.goals %}
   <section class="summary-box">
-    <h2>학습 목표 및 수업 안내</h2>
+    <h2>오늘 연습할 내용</h2>
     <ul>{% for g in ws.goals %}<li>{{ g|inline }}</li>{% endfor %}</ul>
   </section>
   {% endif %}
@@ -126,7 +126,7 @@ body {
     <div class="row"><span class="tag-s">풀이</span> {{ it.solution|inline }}</div>
     {% endif %}
     <div class="tip-box">
-      <span class="tag-t">발문·지도</span> {{ it.tip }}
+      <span class="tag-t">함께 생각하기</span> {{ it.tip }}
     </div>
   </article>
   {% endfor %}

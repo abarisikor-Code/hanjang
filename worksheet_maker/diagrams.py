@@ -350,7 +350,8 @@ def normalize(spec) -> dict:
         if n == 0:
             return {}
         return {"kind": kind, "title": str(d.get("title") or "")[:30], "labels": labels[:n],
-                "values": [max(0.0, v) for v in values[:n]], "unit": str(d.get("unit") or "")[:6]}
+                "values": [max(0.0, v) for v in values[:n]], "unit": str(d.get("unit") or "")[:6],
+                **({"show_values": True} if spec.get("show_values") is True else {})}
     if kind == "shape":
         shapes = ("triangle", "right_triangle", "equilateral", "isosceles", "square", "rectangle", "parallelogram",
                   "trapezoid", "rhombus", "polygon", "circle")
@@ -626,9 +627,9 @@ def _draw_clock(s: dict) -> Markup:
     if s["show_hands"]:
         m, h = s["minute"], s["hour"] % 12 + s["minute"] / 60
         am, ah = math.radians(m * 6 - 90), math.radians(h * 30 - 90)
-        out.append(f'<line x1="{cx}" y1="{cy}" x2="{cx + 52 * math.cos(ah):.1f}" y2="{cy + 52 * math.sin(ah):.1f}" '
+        out.append(f'<line x1="{cx}" y1="{cy}" x2="{cx + 40 * math.cos(ah):.1f}" y2="{cy + 40 * math.sin(ah):.1f}" '
                    f'stroke="{INK}" stroke-width="6" stroke-linecap="round"/>')
-        out.append(f'<line x1="{cx}" y1="{cy}" x2="{cx + 78 * math.cos(am):.1f}" y2="{cy + 78 * math.sin(am):.1f}" '
+        out.append(f'<line x1="{cx}" y1="{cy}" x2="{cx + 58 * math.cos(am):.1f}" y2="{cy + 58 * math.sin(am):.1f}" '
                    f'stroke="{INK}" stroke-width="3" stroke-linecap="round"/>')
     out.append(f'<circle cx="{cx}" cy="{cy}" r="5" fill="{INK}"/>')
     label = f"{s['hour']}시 {s['minute']}분" if s["show_hands"] else "빈 시계"
@@ -649,6 +650,8 @@ def _draw_chart(s: dict, line: bool) -> Markup:
     labels, values = s["labels"], s["values"]
     top, step = _nice_max(max(values))
     W, H, L, B, T, Rr = 600, 300, 60, 250, 40, 20
+    if s.get("show_values"):
+        T = 54
     Y = lambda v: B - (v / top) * (B - T)  # noqa: E731
     out = []
     if s["title"]:
@@ -676,6 +679,9 @@ def _draw_chart(s: dict, line: bool) -> Markup:
     if line:
         out.append(f'<polyline points="{" ".join(f"{x:.1f},{y:.1f}" for x, y in pts)}" fill="none" stroke="{INK}" stroke-width="2"/>')
         out += [f'<circle cx="{x:.1f}" cy="{y:.1f}" r="4.5" fill="{INK}"/>' for x, y in pts]
+    if s.get("show_values"):
+        for i, value in enumerate(values):
+            out.append(_text(L + slot * (i + .5), Y(value) - 6, _fmt(value), 13, weight=700))
     return _svg(W, H, "".join(out), s["title"] or ("꺾은선그래프" if line else "막대그래프"))
 
 
@@ -884,7 +890,7 @@ def _draw_cylinder(s: dict) -> Markup:
     out = []
     if s["value"] > 0:
         lv, mid = y(s["value"]), (left + right) / 2
-        out.append(f'<path class="meniscus" d="M{left},{lv:.1f} Q{mid},{lv + 9:.1f} {right},{lv:.1f} L{right},{zero} L{left},{zero} Z" '
+        out.append(f'<path class="meniscus" d="M{left},{lv - 4:.1f} Q{mid},{lv + 4:.1f} {right},{lv - 4:.1f} L{right},{zero} L{left},{zero} Z" '
                    f'fill="{SHADE}" stroke="{INK}" stroke-width="1"/>')
     out += [f'<path d="M{left},{top - 18} L{left},{zero} M{right},{top - 18} L{right},{zero}" fill="none" stroke="{INK}" stroke-width="1.6"/>',
             f'<path d="M{left - 6},{top - 22} L{left},{top - 18} M{right},{top - 18} L{right + 4},{top - 22}" fill="none" stroke="{INK}" stroke-width="1.6"/>',
@@ -1062,16 +1068,20 @@ def _draw_map_grid(s: dict) -> Markup:
         if e:
             out.append(_emoji(x, y - 7, e, 24))
         if lab:
-            out.append(_text(x, y + (19 if e else 5), lab, 11 if len(lab) <= 4 else 9, weight=700))
+            if len(lab) > 6:
+                out.append(_text(x, y + (13 if e else 0), lab[:4], 10, weight=700))
+                out.append(_text(x, y + (24 if e else 11), lab[4:], 10, weight=700))
+            else:
+                out.append(_text(x, y + (19 if e else 5), lab, 11 if len(lab) <= 4 else 9, weight=700))
     W, H = L + gw + 10, T + gh + 10
     if s["compass"]:
         out.append(_north(L + gw + 30, T + 40))
         W = L + gw + 52
     if s["scale_label"]:
         y = T + gh + 22
-        out.append(f'<path d="M{L},{y - 5} L{L},{y} L{L + 90},{y} L{L + 90},{y - 5} M{L + 45},{y - 3} L{L + 45},{y}" '
+        out.append(f'<path d="M{L},{y - 5} L{L},{y} L{L + cell},{y} L{L + cell},{y - 5}" '
                    f'fill="none" stroke="{INK}" stroke-width="1.4"/>')
-        out.append(_text(L + 100, y + 4, s["scale_label"], 12, anchor="start"))
+        out.append(_text(L + cell + 10, y + 4, s["scale_label"], 12, anchor="start"))
         H = y + 12
     return _svg(W, H, "".join(out), "격자 지도: " + " ".join(s["labels"]))
 

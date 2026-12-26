@@ -12,6 +12,36 @@ APP_PATH = str(Path(__file__).resolve().parent.parent / "app.py")
 
 
 class SubjectEngineTests(unittest.TestCase):
+    def test_everyday_math_by_grade(self):
+        for grade, topics in subjects.TOPICS["수학"].items():
+            for topic in topics:
+                sheets = subjects.make("수학", grade, topic, 12, mode=subjects.MODES[1], seed=72)
+                for ws in sheets.values():
+                    self.assertEqual(len(ws.blocks), 12)
+                    self.assertTrue(inspect_ws.inspect_worksheet(ws, grade=grade).ok)
+                    for b in ws.blocks:
+                        self.assertTrue(b.answer_text() and b.solution)
+                        if grade == 1:
+                            self.assertIn(b.figure["minute"], (0, 30))
+                        if topic == "동전과 지폐 세기":
+                            values = [int(x.split("원")[0]) for x in b.figure["labels"]]
+                            total = sum(n*v for n, v in zip(b.figure["counts"], values))
+                            self.assertEqual(b.answer, f"{total}원")
+                        if topic == "자료의 평균":
+                            self.assertEqual(sum(b.figure["values"]), 4 * int(b.answer[:-1]))
+                        if topic == "백분율 구하기":
+                            total, read = [int(x.split("쪽")[0]) for x in b.body.split() if "쪽" in x]
+                            self.assertEqual(int(b.answer[:-1])*total, 100*read)
+
+    def test_repeated_figures_are_checked_with_the_question(self):
+        for subject, topic in (("사회", "방위와 위치"), ("과학", "측정 도구 읽기")):
+            ws = subjects.make(subject, 3, topic, 12, seed=67)["연습"]
+            self.assertEqual(len({repr(b.figure) for b in ws.blocks}), 12)
+            self.assertTrue(inspect_ws.inspect_worksheet(ws, grade=3).ok)
+            ws.blocks[1] = ws.blocks[0].model_copy(deep=True)
+            issues = inspect_ws.inspect_worksheet(ws, grade=3).findings
+            self.assertTrue(any(f.category == "duplicate" for f in issues))
+
     def test_all_subjects_grades_topics_and_modes_pass_quality_check(self):
         for subj in subjects.SUBJECTS:
             for grade in subjects.GRADES[subj]:

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{ ws.title }} — 전자칠판 수업 화면</title>
+<title>{{ ws.title }} — 아이와 함께 풀기</title>
 <style>
 :root {
   {{ theme_vars }}
@@ -269,7 +269,7 @@ body.dark .ans-panel { background: #133524; border-color: #4ade80; color: #dcfce
     <span class="top-title">{{ ws.title }}</span>
   </div>
   <div class="tools">
-    <div class="timer-box" aria-label="수업 타이머">
+    <div class="timer-box" aria-label="함께 풀 시간">
       <span class="timer-disp" id="timerDisp">03:00</span>
       <button class="tmini" type="button" data-sec="60">1분</button>
       <button class="tmini" type="button" data-sec="180">3분</button>
@@ -294,8 +294,8 @@ body.dark .ans-panel { background: #133524; border-color: #4ade80; color: #dcfce
       <ul>{% for g in ws.goals %}<li>{{ g|inline }}</li>{% endfor %}</ul>
     </div>
     {% endif %}
-    <div class="kbd-help">총 {{ slides|length }}개 화면 · 단축키: ←/→ 이동 · Space 정답 · H 풀이 · F 전체 화면</div>
-    <button class="start-btn" type="button" id="startBtn">수업 시작 ▶</button>
+    <div class="kbd-help">총 {{ slides|length }}개 화면 · 단축키: ←/→ 이동 · Space 정답 · H 힌트 · F 전체 화면</div>
+    <button class="start-btn" type="button" id="startBtn">함께 풀기 ▶</button>
   </section>
 
   {% for item in slides %}
@@ -390,18 +390,19 @@ body.dark .ans-panel { background: #133524; border-color: #4ade80; color: #dcfce
     {% if item.kind == "question" %}
     <div>
       <div class="reveal-row">
-        {% if item.solution %}
-        <button class="rbtn hint-btn" type="button" data-action="hint">💡 풀이·힌트 보기 (H)</button>
+        {% if item.hint %}
+        <button class="rbtn hint-btn" type="button" data-action="hint">💡 힌트 보기 (H)</button>
         {% endif %}
-        <button class="rbtn ans-btn" type="button" data-action="answer">✅ 정답 보기 (Space)</button>
+        <button class="rbtn ans-btn" type="button" data-action="answer">✅ 정답·풀이 보기 (Space)</button>
       </div>
-      {% if item.solution %}
+      {% if item.hint %}
       <div class="panel hint-panel" data-panel="hint" style="margin-top:12px">
-        <span class="ans-label">💡 풀이</span> {{ item.solution|inline }}
+        <span class="ans-label">💡 힌트</span> {{ item.hint|inline }}
       </div>
       {% endif %}
       <div class="panel ans-panel" data-panel="answer" style="margin-top:12px">
         <span class="ans-label">✅ 정답</span> {{ item.answer|inline }}
+        {% if item.solution %}<div><span class="ans-label">풀이</span> {{ item.solution|inline }}</div>{% endif %}
       </div>
     </div>
     {% endif %}
@@ -436,6 +437,8 @@ body.dark .ans-panel { background: #133524; border-color: #4ade80; color: #dcfce
   var nextBtn = document.getElementById("nextBtn");
 
   function show(n) {
+    slides[cur].classList.remove("show-ans");
+    slides[cur].querySelectorAll(".panel.open").forEach(function (p) { p.classList.remove("open"); });
     cur = Math.max(0, Math.min(slides.length - 1, n));
     slides.forEach(function (s, i) { s.classList.toggle("active", i === cur); });
     dots.forEach(function (d, i) { d.classList.toggle("cur", i === cur); });
@@ -494,7 +497,7 @@ body.dark .ans-panel { background: #133524; border-color: #4ade80; color: #dcfce
     }
   });
 
-  // 수업 타이머
+  // 함께 풀 시간
   var rem = 180, tick = null;
   var disp = document.getElementById("timerDisp");
   var tToggle = document.getElementById("timerToggle");

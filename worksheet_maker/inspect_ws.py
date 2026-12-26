@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass
 
@@ -109,7 +110,9 @@ def _duplicate_and_empty_findings(ws: Worksheet, qmap: dict[int, int]) -> list[F
         key = _norm_text(b.body or b.title)
         if b.type == "multiple_choice" and b.items:
             key += "|" + "|".join(sorted(_norm_text(o) for o in b.items))
-        if len(key) >= 8 and not b.figure:
+        if b.figure:
+            key += "|" + json.dumps(b.figure, sort_keys=True, ensure_ascii=False)
+        if len(key) >= 8:
             if key in seen_body:
                 prev_q = seen_body[key]
                 findings.append(Finding("duplicate", q_num, idx, f"{q_num}번이 {prev_q}번과 같은 문제예요."))
@@ -178,6 +181,21 @@ def inspect_worksheet(
         Finding("source", qn, qmap.get(qn, -1), f"{qn}번: {msg}" if qn else msg)
         for qn, msg in src_issues
     ]
+    # 잘못된 편집으로 미션 단서가 사라졌을 때 안내한다.
+    if copy.lesson == "융합 미션":
+        sections = [i for i, b in enumerate(copy.blocks) if b.type == "section"]
+        if not sections or not qmap or copy.blocks[max(qmap.values())].type != "essay":
+            src_findings.append(Finding("source", 0, -1, "마지막 미션의 질문이 있는지 확인해 주세요."))
+        for num, start in enumerate(sections, 1):
+            end = sections[num] if num < len(sections) else len(copy.blocks)
+            if (num < len(sections) and not copy.blocks[start].title.startswith(f"미션 {num} ")) or not any(
+                start < i < end for i in qmap.values()
+            ):
+                src_findings.append(Finding("source", 0, -1, f"미션 {num}의 순서와 빠진 문제를 확인해 주세요."))
+        for q, i in qmap.items():
+            b = copy.blocks[i]
+            if "미션 2에서 구한" in b.body and not any(x.figure.get("kind") == "cylinder" for x in copy.blocks[:i]):
+                src_findings.append(Finding("source", q, i, f"{q}번에 필요한 물의 양을 읽을 그림이 없어요."))
     findings.extend(src_findings)
 
     # 5. 중복 문항·빈 정답·보기 점검
@@ -198,11 +216,11 @@ def inspect_worksheet(
     categories = [
         CheckCategory(
             "calc", "계산·수 읽기 정답 검산", not calc_findings,
-            "계산 정답 검산 완료" if not calc_findings else f"{len(calc_findings)}건 수정 필요 (바로잡기 가능)",
+            "검산 가능한 식에서 오류를 찾지 못했어요" if not calc_findings else f"{len(calc_findings)}건 수정 필요 (바로잡기 가능)",
         ),
         CheckCategory(
             "figure", "그림과 문제 수량 일치", not fig_findings,
-            ("그림과 문제 수량 일치" if has_fig else "그림 없음 (확인 완료)") if not fig_findings else f"{len(fig_findings)}건 확인 필요",
+            ("확인 가능한 수량에 이상이 없어요" if has_fig else "그림 없음 (확인 완료)") if not fig_findings else f"{len(fig_findings)}건 확인 필요",
         ),
         CheckCategory(
             "leak", "정답 노출 확인", not leak_findings,

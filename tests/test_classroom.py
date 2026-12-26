@@ -1,4 +1,4 @@
-"""4단계: 전자칠판 수업 모드, 교사용 지도안·발문, 수업 마무리 3문제, 세트 일괄 인쇄 검사."""
+"""4단계: 전자칠판 수업 모드, 교사용 지도안·발문, 짧은 복습 3문제, 세트 일괄 인쇄 검사."""
 
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ class ClassroomPackageTests(unittest.TestCase):
             ],
         )
         html = classroom.render_board(ws)
-        self.assertIn("전자칠판 수업 화면", html)
+        self.assertIn("아이와 함께 풀기", html)
         self.assertNotIn("fonts.googleapis.com", html)  # 오프라인 완결
         self.assertNotIn("<script>alert(1)</script>", html)
         self.assertNotIn("<img src=x onerror=alert(1)>", html)
@@ -39,11 +39,32 @@ class ClassroomPackageTests(unittest.TestCase):
         self.assertIn("is-correct", html)
         self.assertIn("<svg", html)
 
+    def test_hints_do_not_reveal_the_solution(self):
+        ws = Worksheet(title="힌트 확인", blocks=[
+            Block(type="short_answer", body="몇 개인가요?", answer="비밀정답", solution="비밀풀이")
+        ])
+        board = classroom.render_board(ws)
+        hint = board.split('data-panel="hint"', 1)[1].split("</div>", 1)[0]
+        self.assertNotIn("비밀", hint)
+        answer = board.split('data-panel="answer"', 1)[1]
+        self.assertIn("비밀정답", answer)
+        self.assertIn("비밀풀이", answer)
+
+    def test_review_counts_individual_drill_rows(self):
+        for size in (1, 2, 10, 30):
+            ws = arithmetic.make(3, arithmetic.ADD, count=size, seed=21)["연습"]
+            mini = classroom.exit_ticket_worksheet(ws)
+            self.assertEqual(len(mini.blocks), min(size, 3))
+            self.assertIn(f"짧은 복습 {len(mini.blocks)}문제", mini.title)
+            for block in mini.blocks:
+                numbers = block.body.split(" = ")[0].split(" + ")
+                self.assertEqual(int(block.answer_text()), sum(map(int, numbers)))
+
     def test_teacher_guide_includes_answers_solutions_and_tips(self):
         ws = subjects.make("사회", 4, "지도 읽기와 거리 비교", count=4, seed=11)["연습"]
         html = classroom.render_teacher_guide(ws)
-        self.assertIn("교사용 수업 가이드", html)
-        self.assertIn("발문·지도", html)
+        self.assertIn("부모용 정답과 설명", html)
+        self.assertIn("함께 생각하기", html)
         self.assertIn("기준이 되는 장소", html)
         self.assertIn("<svg", html)
 
@@ -65,7 +86,7 @@ class ClassroomPackageTests(unittest.TestCase):
         self.assertEqual(q_bodies, ["1번 문제", "3번 문제", "5번 문제"])
         self.assertTrue(any(b.type == "table" for b in mini.blocks))
         html = classroom.render_exit_ticket(ws)
-        self.assertIn("수업 마무리 3문제", html)
+        self.assertIn("짧은 복습 3문제", html)
         self.assertIn("answer-sheet", html)
 
     def test_bundle_combines_all_sheets_with_page_breaks(self):

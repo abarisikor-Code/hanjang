@@ -13,6 +13,54 @@ APP_PATH = str(Path(__file__).resolve().parent.parent / "app.py")
 
 
 class FusionMissionEngineTests(unittest.TestCase):
+    def test_review_keeps_water_measurement_before_calculation(self):
+        ws = missions.make("island", 3, seed=11)["미션"]
+        mini = classroom.exit_ticket_worksheet(ws)
+        questions = [mini.blocks[i] for i in inspect_ws.question_block_map(mini).values()]
+        self.assertEqual(len(questions), 3)
+        self.assertEqual(questions[1].figure["kind"], "cylinder")
+        self.assertIn("미션 2에서 구한", questions[2].body)
+        ws.blocks[inspect_ws.question_block_map(ws)[2]].figure = {}
+        self.assertTrue(any(f.category == "source" for f in inspect_ws.inspect_worksheet(ws, grade=3).findings))
+
+    def test_family_activities_counts_and_answers(self):
+        for n in (2, 3, 4):
+            for count in range(n+1, min(12, 3*n+1)+1):
+                config = dict(theme="공룡 화석 탐험", destination="박물관", supply="수첩",
+                              activities=missions.ACTIVITIES[:n], count=count, people=4)
+                ws = missions.make(missions.CUSTOM, 4, design=config, seed=42)["미션"]
+                qmap = inspect_ws.question_block_map(ws)
+                self.assertEqual(len(qmap), count)
+                self.assertIn("공룡 화석 탐험", ws.title)
+                self.assertTrue(inspect_ws.inspect_worksheet(ws, grade=4).ok)
+                price, people, budget = next(b.rows[1][1:] for b in ws.blocks if b.type == "table")
+                left = int(budget[:-1]) - int(price[:-1])*int(people[:-1])
+                self.assertIn(f"남은 돈 {left}원", ws.blocks[-1].answer)
+                self.assertEqual(len(ws.blocks[-2].rows), n+1)
+
+    def test_invalid_family_options(self):
+        for config in (dict(theme=" "), dict(activities=missions.ACTIVITIES[:1]), dict(count=13),
+                       dict(people=7), dict(destination="쉼터"), dict(activities=missions.ACTIVITIES[:2], count=8)):
+            with self.assertRaises(ValueError):
+                missions.make("custom", 4, design=config)
+
+    def test_clue_replacement_preserves_unrelated_questions(self):
+        seeds = (19, 28, 301, 42)
+        for topic in ("island", "custom"):
+            ws = missions.make(topic, 4, seeds=seeds)["미션"]
+            opts = dict(topic=topic, grade=4, difficulty="보통", mode=missions.MODES[0], active="미션", seeds=seeds)
+            changed, new_seeds = missions.replace_clues(ws, [2], **opts)
+            self.assertEqual(changed, missions.make(topic, 4, seeds=new_seeds)["미션"])
+            qmap = inspect_ws.question_block_map(ws)
+            self.assertNotEqual(ws.blocks[qmap[2]], changed.blocks[qmap[2]])
+            self.assertEqual(ws.blocks[qmap[1]], changed.blocks[qmap[1]])
+            self.assertEqual(ws.blocks[qmap[4]], changed.blocks[qmap[4]])
+            if topic == "island":
+                self.assertEqual(missions.linked_questions(ws, topic, [2])[1], [2, 3])
+            ws.blocks[qmap[2]].body = "직접 고친 문제"
+            with self.assertRaisesRegex(ValueError, "직접 고친"):
+                missions.replace_clues(ws, [2], **opts)
+
     def test_all_missions_all_grades_all_modes_pass_inspection(self):
         th = Theme()
         for mid, name, grades, _subjects, _desc in missions.MISSIONS:
@@ -98,13 +146,31 @@ class FusionMissionEngineTests(unittest.TestCase):
         guide = classroom.render_teacher_guide(ws)
         ticket = classroom.render_exit_ticket(ws)
         bundle = classroom.render_bundle(sheets)
-        self.assertIn("전자칠판 수업 화면", board)
-        self.assertIn("교사용 수업 가이드", guide)
-        self.assertIn("수업 마무리 3문제", ticket)
+        self.assertIn("아이와 함께 풀기", board)
+        self.assertIn("부모용 정답과 설명", guide)
+        self.assertIn("짧은 복습 3문제", ticket)
         self.assertIn("전체 3장 한 번에 인쇄하기", bundle)
 
 
 class FusionMissionAppTests(unittest.TestCase):
+    def test_family_mission_can_change_a_clue_in_the_app(self):
+        from streamlit.testing.v1 import AppTest
+
+        app = AppTest.from_file(APP_PATH, default_timeout=30).run()
+        app.button(key="home_math").click().run()
+        app.radio(key="quick_subject").set_value("융합 미션").run()
+        app.selectbox(key="mission_topic_3").select(missions.CUSTOM).run()
+        next(t for t in app.text_input if "아이와 해" in t.label).set_value("공룡 화석 탐험").run()
+        next(b for b in app.button if "융합 미션 학습지 만들기" in b.label).click().run()
+        self.assertFalse(app.exception)
+        self.assertIn("공룡", app.session_state["ws"]["title"])
+        original = app.session_state["ws"]["_seeds"]
+        next(s for s in app.multiselect if "교체할" in s.label).set_value([2]).run()
+        next(b for b in app.button if "단서 바꾸기" in b.label).click().run()
+        self.assertFalse(app.exception)
+        updated = app.session_state["ws"]["_seeds"]
+        self.assertEqual([i for i in range(4) if original[i] != updated[i]], [1])
+
     def test_app_create_mission_and_open_board(self):
         from streamlit.testing.v1 import AppTest
 

@@ -52,7 +52,7 @@ def _display_answer(b: Block) -> str:
                     return f"{_CIRCLED[idx]} {opt_text}"
         return ans
     if b.type in ("essay", "drawing"):
-        return "학생의 생각을 자유롭게 쓰고 친구들과 나누어 보세요."
+        return "내 생각을 자유롭게 쓰고 가족과 이야기해 보세요."
     return "(정답이 비어 있어요)"
 
 
@@ -72,13 +72,17 @@ def _teaching_tip(ws: Worksheet, b: Block) -> str:
         return "기준이 되는 장소에 먼저 점을 찍고, 위쪽(북) 방위표를 확인한 뒤 이동 방향이나 칸 수를 세게 하세요."
     if fig_kind == "timeline":
         return "연표에서 왼쪽에서 오른쪽으로 시간이 흐른다는 점을 확인하고, 앞뒤 사건과 연결해 추리해 보게 하세요."
+    if fig_kind == "clock":
+        return "먼저 짧은바늘로 몇 시인지 짚고 긴바늘을 보세요. 긴바늘이 6에 있으면 30분이에요."
+    if fig_kind == "pictograph":
+        return "큰 그림 하나와 작은 그림 하나가 각각 얼마인지 확인하고, 두 종류를 따로 세어 더해 보세요."
     if fig_kind in ("bar_chart", "line_chart"):
         return "가로축과 세로축의 단위부터 함께 읽은 뒤, 가장 큰 값·작은 값과 변화 이유를 이야기 나누어 보세요."
     if fig_kind == "fraction":
         return "전체가 똑같이 몇 칸으로 나뉘었는지(분모)와 색칠된 칸 수(분자)를 먼저 짚어 보게 하세요."
     if fig_kind == "dialogue":
         if "영어" in subj:
-            return "질문과 알맞은 대답을 짝과 역할을 바꾸어 두 번 소리 내어 읽어 보게 하세요."
+            return "질문과 알맞은 대답을 가족과 역할을 바꾸어 두 번 소리 내어 읽어 보게 하세요."
         return "대화 속 두 인물이 각각 무엇을 말하고 있는지 짚어 보고, 필요한 조건을 식으로 옮기게 하세요."
     if fig_kind in ("groups", "array", "base_ten"):
         return "식을 쓰기 전에 그림에서 '묶음 수와 한 묶음의 개수' 또는 자릿값을 먼저 말로 설명해 보게 하세요."
@@ -87,12 +91,38 @@ def _teaching_tip(ws: Worksheet, b: Block) -> str:
     if b.type == "multiple_choice":
         return "정답을 고른 까닭뿐 아니라 나머지 보기가 왜 틀렸는지 한 가지씩 말해 보게 하면 이해가 깊어집니다."
     if b.type == "essay":
-        return "풀이 과정이나 까닭을 완전한 문장으로 쓰게 하고, 서로 다른 설명 2~3가지를 칠판에서 비교해 보세요."
+        return "풀이 과정이나 까닭을 완전한 문장으로 쓰게 하고, 다른 방법도 있을지 함께 이야기해 보세요."
     if b.type == "ox":
         return "X라고 표시한 문장은 어느 낱말을 어떻게 고치면 맞는 문장이 되는지 함께 고쳐 보게 하세요."
     if b.type == "drill":
         return "시간을 정해 푼 뒤, 자주 틀린 문제 2~3개를 골라 받아올림·받아내림이나 계산 순서를 함께 점검하세요."
-    return "답을 구한 과정을 짝에게 한 문장으로 설명해 보게 한 뒤 전체와 정답을 확인하세요."
+    return "답을 구한 과정을 아이의 말로 설명할 때까지 기다린 뒤 함께 답을 확인해 보세요."
+
+
+def _hint(b: Block) -> str:
+    # 풀이에는 정답과 중간 계산값이 함께 들어 있어 일부만 잘라도 노출될 수 있다.
+    kind = b.figure.get("kind")
+    if kind in ("thermometer", "cylinder"):
+        return "숫자가 적힌 두 눈금 사이가 몇 칸인지 세어 보세요."
+    if kind in ("bar_chart", "line_chart", "pictograph"):
+        return "그림의 제목과 단위를 읽고, 문제에 필요한 항목을 찾아보세요."
+    if kind in ("map_grid", "compass"):
+        return "기준이 되는 곳에 손가락을 놓고 방향과 한 칸의 거리를 확인해 보세요."
+    if kind == "clock":
+        return "짧은 바늘과 긴 바늘이 각각 어디를 가리키는지 살펴보세요."
+    if kind == "fraction":
+        return "전체 칸 수와 색칠한 칸 수를 따로 세어 보세요."
+    if kind in ("groups", "array", "base_ten"):
+        return "같은 모양끼리 묶어 보고 한 묶음에 몇 개가 있는지 살펴보세요."
+    if kind == "dialogue":
+        return "두 사람의 말을 번갈아 소리 내어 읽어 보세요."
+    if b.type == "essay":
+        return "글에 꼭 넣어야 할 내용을 먼저 짧은 낱말로 적어 보세요."
+    if b.type == "multiple_choice":
+        return "조건에 맞지 않는 보기부터 하나씩 지워 보세요."
+    if b.type == "drill":
+        return "첫 식의 기호를 읽고, 계산 결과가 어느 정도일지 어림해 보세요."
+    return "무엇을 묻는지 먼저 말해 보고, 필요한 단서에 밑줄을 그어 보세요."
 
 
 def render_board(ws: Worksheet, *, theme: Theme | None = None, level: str = "elementary") -> str:
@@ -144,6 +174,7 @@ def render_board(ws: Worksheet, *, theme: Theme | None = None, level: str = "ele
                 "single_col": longest > 18,
                 "correct_idx": _correct_choice_index(b),
                 "answer": _display_answer(b),
+                "hint": _hint(b),
                 "solution": b.solution.strip(),
                 "refs": list(pending_refs),
                 "open_ref": any(r.type in ("table", "diagram", "image") for r in pending_refs),
@@ -197,38 +228,47 @@ def render_teacher_guide(
 
 
 def exit_ticket_worksheet(ws: Worksheet, count: int = 3) -> Worksheet:
-    """현재 학습지에서 앞·중간·끝 대표 문항을 골라 수업 마무리 형성평가(3문제) 학습지를 만든다."""
-    q_indices = [i for i, b in enumerate(ws.blocks) if b.type in QUESTION_TYPES]
-    if not q_indices:
+    """연결된 단서와 필요한 자료를 남기고 짧은 복습지를 만든다."""
+    # 반복 연습은 한 묶음 안의 각 줄이 한 문제다. 저장된 정답도 해당 줄에서만 가져온다.
+    units = []
+    refs = []
+    section = None
+    for block in ws.blocks:
+        if block.type == "section":
+            section = block
+            refs = []
+        elif block.type in _REF_TYPES:
+            refs = [*refs, block]
+        elif block.type in QUESTION_TYPES:
+            if block.type == "drill" and block.items and all("[[" in it for it in block.items):
+                for item in block.items:
+                    question = Block(type="fill_blank", body=item, figure=block.figure)
+                    units.append((section, refs, question))
+            else:
+                units.append((section, refs, block))
+    if not units:
         return ws.model_copy(deep=True)
-    n = min(max(1, count), len(q_indices))
-    if len(q_indices) <= n:
-        picked = q_indices
-    elif n == 3:
-        picked = [q_indices[0], q_indices[len(q_indices) // 2], q_indices[-1]]
-    else:
-        step = (len(q_indices) - 1) / max(1, n - 1)
-        picked = sorted({q_indices[round(k * step)] for k in range(n)})
-
-    chosen_blocks: list[Block] = []
-    added: set[int] = set()
+    n = min(max(1, count), len(units))
+    # 미션의 뒤 문항은 앞에서 구한 단서를 사용한다. 중간을 건너뛰지 않는다.
+    linked = ws.lesson == "융합 미션" or any(
+        re.search(r"미션 *[0-9]|앞 (?:문제|미션)|[0-9]+번(?: 문제)?에서", b.body) for _, _, b in units
+    )
+    picked = range(n) if linked or n == 1 else [round(i * (len(units)-1)/(n-1)) for i in range(n)]
+    chosen_blocks = []
+    added = set()
     for idx in picked:
-        # 바로 앞 블록이 문항에 필요한 자료(표·도식·읽기)면 함께 넣는다
-        if idx > 0 and (idx - 1) not in added and ws.blocks[idx - 1].type in ("table", "diagram", "reading"):
-            chosen_blocks.append(ws.blocks[idx - 1].model_copy(deep=True))
-            added.add(idx - 1)
-        b = ws.blocks[idx].model_copy(deep=True)
-        if b.type == "drill" and len(b.items) > 4:
-            b.items = b.items[:4]
-        chosen_blocks.append(b)
-        added.add(idx)
+        heading, refs, question = units[idx]
+        for b in ([heading] if linked and heading else []) + refs + [question]:
+            if id(b) not in added:
+                chosen_blocks.append(b.model_copy(deep=True))
+                added.add(id(b))
 
     return Worksheet(
         kind="standard",
         subject=ws.subject,
         unit=ws.unit,
         lesson="마무리 확인",
-        title=f"{ws.title} — 수업 마무리 {len(picked)}문제",
+        title=f"{ws.title} — 짧은 복습 {len(picked)}문제",
         goals=[f"오늘 배운 내용을 핵심 {len(picked)}문제로 확인해요."],
         blocks=chosen_blocks,
     )

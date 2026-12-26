@@ -2232,6 +2232,8 @@ def _open_math(sheets, settings, label):
     set_worksheet(sheets[label])
     ss.manual_answers = True
     ss.math_set = (sheets, settings, label)
+    if "_seeds" in settings:
+        ss.ws["_seeds"] = settings["_seeds"][label]
     ss.doc_level = grade_level(settings["grade"])
     ss.last_req = None
     ss.open_id = None
@@ -2241,21 +2243,30 @@ def _open_math(sheets, settings, label):
 def _switch_math(label):
     sheets, settings, previous = ss.math_set
     sheets[previous] = current_worksheet()
+    if "_seeds" in ss.ws:
+        settings["_seeds"][previous] = ss.ws["_seeds"]
     _open_math(sheets, settings, label)
+
+
+def _is_calculation(settings):
+    return (settings.get("subject", "수학") == "수학"
+            and settings["topic"] in arithmetic.TOPICS[settings["grade"]])
 
 
 def _make_math(settings):
     subj = settings.get("subject", "수학")
     try:
-        if subj == "수학":
+        if _is_calculation(settings):
             arith_args = {k: v for k, v in settings.items() if k != "subject"}
             sheets = arithmetic.make(**arith_args)
         elif subj == "융합 미션":
+            seeds = missions.new_seeds()
             sheets = missions.make(
                 settings["topic"], grade=settings["grade"],
                 difficulty=settings.get("difficulty", "보통"),
-                mode=settings.get("mode", missions.MODES[0]),
+                mode=settings.get("mode", missions.MODES[0]), design=settings.get("design"), seeds=seeds,
             )
+            settings = dict(settings, _seeds={name: seeds for name in sheets})
         else:
             sheets = subject_engine.make(
                 subject=subj, grade=settings["grade"], topic=settings["topic"],
@@ -2272,8 +2283,11 @@ def _make_math(settings):
 
 def page_math():
     st.markdown("## ⚡ 과목별 바로 만들기")
-    st.caption("AI 키가 필요 없어요. 수학·국어·영어·사회·과학 문제와 스토리 융합 미션을 그림·정답까지 한장이 바로 만들어요.")
+    st.caption("아이의 학년과 이미 배운 내용을 고르세요. AI 키 없이 문제와 풀이를 함께 만들어요.")
     prev = ss.get("math_settings", {})
+    def mode_index(modes):
+        return modes.index(prev["mode"]) if prev.get("mode") in modes else 0
+
     all_subjects = ("수학", *subject_engine.SUBJECTS, "융합 미션")
     with st.container(border=True):
         subj = st.radio("과목", all_subjects, horizontal=True,
@@ -2282,17 +2296,21 @@ def page_math():
         if subj == "수학":
             a, b = st.columns([1, 2])
             grade = a.selectbox("학년", range(1, 7), index=prev.get("grade", 3)-1, format_func=lambda g: f"{g}학년")
-            topics = arithmetic.TOPICS[grade]
+            topics = arithmetic.TOPICS[grade] + subject_engine.TOPICS["수학"][grade]
             topic = b.selectbox("배울 내용", topics, index=topics.index(prev["topic"]) if prev.get("topic") in topics else 0,
                                 key=f"arith_topic_{grade}")
-            formats = arithmetic.FORMATS
-            problem_format = st.radio("문제 형식", formats, horizontal=True,
-                                      index=formats.index(prev.get("problem_format", formats[0])))
-            if problem_format == formats[1]:
-                st.caption("그림이나 대화를 읽고 생활 속 문제를 풀어요. 정답지에 풀이도 실려요.")
+            calculation = topic in arithmetic.TOPICS[grade]
+            problem_format = arithmetic.FORMATS[0]
+            if calculation:
+                formats = arithmetic.FORMATS
+                problem_format = st.radio("문제 형식", formats, horizontal=True,
+                                          index=formats.index(prev.get("problem_format", formats[0])))
+                if problem_format == formats[1]:
+                    st.caption("그림이나 대화를 읽고 생활 속 문제를 풀어요. 정답지에 풀이도 실려요.")
             mode = st.radio("만들 학습지", arithmetic.MODES, horizontal=True,
-                            index=arithmetic.MODES.index(prev.get("mode", arithmetic.MODES[0])))
-            count = st.number_input("한 장에 몇 문제씩 만들까요?", 1, 30, value=prev.get("count", 10))
+                            index=mode_index(arithmetic.MODES))
+            cap = 30 if calculation else subject_engine.max_count("수학", grade, topic)
+            count = st.number_input("한 장에 몇 문제씩 만들까요?", 1, cap, value=min(cap, prev.get("count", 10)))
             difficulty = "보통"
             if mode != arithmetic.MODES[1]:
                 difficulty = st.radio("난이도", arithmetic.LEVELS, horizontal=True,
@@ -2301,7 +2319,7 @@ def page_math():
             condition = None
             if topic == arithmetic.DIV:
                 condition = st.radio("나머지", choices, horizontal=True, index=int(prev.get("condition") == choices[1]))
-            elif grade == 1:
+            elif grade == 1 and calculation:
                 st.caption("받아올림·받아내림 없는 덧셈과 뺄셈만 나와요.")
             elif choices and mode != arithmetic.MODES[1]:
                 name = "받아올림" if topic == arithmetic.ADD else "받아내림"
@@ -2319,7 +2337,7 @@ def page_math():
                                         mode=mode, condition=condition, problem_format=problem_format)
                 _make_math(ss.math_settings)
         elif subj == "융합 미션":
-            st.caption("앞 미션에서 찾은 단서(거리·측정값·예산·그래프)가 다음 미션 계산과 마지막 글쓰기로 이어지는 스토리형 융합 학습지예요.")
+            st.caption("아이와 함께 단서를 찾아 마지막 문제를 해결해 보세요.")
             a, b = st.columns([1, 2])
             grades = missions.GRADES
             prev_g = prev.get("grade") if prev.get("grade") in grades else grades[0]
@@ -2328,10 +2346,42 @@ def page_math():
             topics = missions.topics_for(grade)
             topic = b.selectbox("미션 주제", topics, index=topics.index(prev["topic"]) if prev.get("topic") in topics else 0,
                                 key=f"mission_topic_{grade}")
-            meta = missions.MISSION_BY_ID[missions.id_of(topic)]
-            st.info(f"**융합 과목**: {meta[3]}  \n{meta[4]}")
+            design = None
+            ready = True
+            if topic == missions.CUSTOM:
+                old = prev.get("design") or {}
+                theme = st.text_input("아이와 해 보고 싶은 활동", old.get("theme", "주말 가족 나들이"),
+                                      max_chars=32, placeholder="예) 공룡 화석 탐험, 야구장 가는 날")
+                tasks = st.multiselect("함께 풀 내용 (두 가지 이상)", missions.ACTIVITIES,
+                                       default=old.get("activities", missions.ACTIVITIES))
+                if len(tasks) < 2:
+                    st.info("서로 다른 단서를 연결할 수 있게 두 가지 이상 골라 주세요.")
+                    ready = False
+                else:
+                    lo, hi = len(tasks)+1, min(12, len(tasks)*3+1)
+                    c, d = st.columns(2)
+                    count = c.number_input("문제 수 (마지막 미션 포함)", lo, hi,
+                                           value=max(lo, min(hi, old.get("count", 5))))
+                    people = d.number_input("함께 가는 사람 수", 2, 6, old.get("people", 3))
+                    dest, item = missions.suggestions(theme)
+                    if old.get("theme") == theme:
+                        dest, item = old["destination"], old["supply"]
+                    c, d = st.columns(2)
+                    dest = c.text_input("도착할 곳", dest, max_chars=8)
+                    if "준비물과 예산" in tasks:
+                        item = d.text_input("한 사람당 준비물 한 개", item, max_chars=12)
+                    st.caption("입력한 장소와 준비물로 연습용 지도와 수치를 만들어요. 실제 가격이나 날씨와 달라요.")
+                    try:
+                        design = missions.validate_design(theme, tasks, count, people, dest, item)
+                    except ValueError as exc:
+                        st.info(str(exc))
+                        ready = False
+            else:
+                meta = missions.MISSION_BY_ID[missions.id_of(topic)]
+                st.caption(meta[4])
+                st.caption("직접 주제와 문제 수를 정하려면 미션 주제에서 ‘우리 가족 미션 직접 만들기’를 고르세요.")
             mode = st.radio("만들 학습지", missions.MODES, horizontal=True,
-                            index=missions.MODES.index(prev.get("mode", missions.MODES[0])),
+                            index=mode_index(missions.MODES),
                             key="mission_mode")
             difficulty = "보통"
             if mode != missions.MODES[1]:
@@ -2342,8 +2392,8 @@ def page_math():
                 st.caption("현재 선택한 내 양식을 그대로 사용해요. 완성 화면의 디자인 탭에서 바꿀 수 있어요.")
             if ss.ws["blocks"]:
                 st.caption("새로 만들면 이전 학습지와 임시본이 바뀌어요. 필요한 파일은 먼저 받아 두세요.")
-            if st.button("🗺️ 융합 미션 학습지 만들기", type="primary", width="stretch"):
-                ss.math_settings = dict(subject="융합 미션", grade=grade, topic=topic,
+            if st.button("🗺️ 융합 미션 학습지 만들기", type="primary", disabled=not ready, width="stretch"):
+                ss.math_settings = dict(subject="융합 미션", grade=grade, topic=topic, design=design,
                                         difficulty=difficulty, mode=mode)
                 _make_math(ss.math_settings)
         else:
@@ -2356,7 +2406,7 @@ def page_math():
             topic = b.selectbox("배울 내용", topics, index=topics.index(prev["topic"]) if prev.get("topic") in topics else 0,
                                 key=f"subj_topic_{subj}_{grade}")
             mode = st.radio("만들 학습지", subject_engine.MODES, horizontal=True,
-                            index=subject_engine.MODES.index(prev.get("mode", subject_engine.MODES[0])),
+                            index=mode_index(subject_engine.MODES),
                             key=f"subj_mode_{subj}")
             cap = subject_engine.max_count(subj, grade, topic)
             default_n = min(prev.get("count", 6), cap)
@@ -3021,6 +3071,8 @@ def _apply_partial_ws(new_ws: Worksheet, *, cleared_questions: set[int] | None =
     for k in [k for k in list(ss.keys()) if isinstance(k, str) and k.split("_", 1)[0] in old_ids]:
         del ss[k]
     data = new_ws.model_dump()
+    if "_seeds" in ss.ws:
+        data["_seeds"] = ss.ws["_seeds"]
     for b in data["blocks"]:
         b["_id"] = _new_id()
     ss.ws = data
@@ -3050,9 +3102,10 @@ def quality_panel(ws: Worksheet) -> None:
     if not all_qs and report.ok:
         return
 
+    ms_key = f"qa_pick_{ss.rev}_{len(report.findings)}"
     if report.ok:
-        title = "✅ 학습지 점검 통과 — 계산·그림·정답 노출·자료·중복 이상 없음"
-        expanded = False
+        title = "✅ 학습지 점검 통과 · 문제 바꾸기"
+        expanded = bool(ss.get(ms_key))
     else:
         n_q = len(report.problem_questions)
         badge = f"문항 {n_q}개·지적 {len(report.findings)}건" if n_q else f"{len(report.findings)}건"
@@ -3083,8 +3136,10 @@ def quality_panel(ws: Worksheet) -> None:
         # 4) 문제 있는 문항만(또는 원하는 문항만) 골라서 교체
         if all_qs:
             st.divider()
-            default_pick = list(report.problem_questions)
-            ms_key = f"qa_pick_{ss.rev}_{len(report.findings)}"
+            is_mission = bool(ss.get("math_set") and ss.math_set[1].get("subject") == "융합 미션")
+            if is_mission:
+                all_qs = [q for q in all_qs if ws.blocks[qmap[q]].type != "essay"]
+            default_pick = [q for q in report.problem_questions if q in all_qs]
             picked = st.multiselect(
                 "교체할 문항 고르기" + (" (확인 필요한 문항을 미리 골라 두었어요)" if default_pick else " (바꾸고 싶은 번호를 골라 보세요)"),
                 options=all_qs,
@@ -3094,12 +3149,28 @@ def quality_panel(ws: Worksheet) -> None:
             )
             picked_indices = [qmap[q] for q in picked if q in qmap]
             is_math = bool(ss.get("math_set"))
-            if is_math and ss.math_set[1].get("subject") == "융합 미션":
-                st.caption("융합 미션은 앞 미션의 단서가 뒤 미션으로 이어져 있어요. 지도와 수치를 새로 바꾸려면 아래 버튼을 눌러 주세요.")
-                if st.button("🗺️ 새 지도·수치로 융합 미션 새로 만들기 (AI 키 없이)",
-                             key=f"qa_mission_remake_{ss.rev}", type="primary" if default_pick else "secondary",
-                             width="stretch"):
-                    _make_math(ss.math_set[1])
+            if is_mission:
+                _, settings, active = ss.math_set
+                st.caption("같은 단서를 쓰는 문제와 마지막 예시 답안도 함께 맞춰요. 다른 장은 그대로예요.")
+                if picked and "_seeds" in ss.ws:
+                    if any(ws.blocks[i].type == "essay" for i in list(qmap.values())[:-1]):
+                        st.info("마지막 글쓰기 순서를 바꾸면 단서를 자동으로 교체할 수 없어요.")
+                        return
+                    _, linked = missions.linked_questions(ws, settings["topic"], picked)
+                    nums = ", ".join(f"{q}번" for q in linked)
+                    if st.button(f"🗺️ {nums} 단서 바꾸기", key=f"qa_mission_replace_{ss.rev}", width="stretch"):
+                        try:
+                            changed, seeds = missions.replace_clues(
+                                ws, picked, topic=settings["topic"], grade=settings["grade"],
+                                difficulty=settings["difficulty"], mode=settings["mode"], active=active,
+                                seeds=ss.ws["_seeds"], design=settings.get("design"))
+                        except ValueError as exc:
+                            st.warning(str(exc))
+                        else:
+                            _apply_partial_ws(changed, cleared_questions=set(linked))
+                            ss.ws["_seeds"] = seeds
+                            ss.p_msg = ("success", f"{nums} 단서를 바꿨어요. ↩ 되돌리기도 할 수 있어요.")
+                            st.rerun()
             elif is_math:
                 btn_label = (f"🧮 문제 있는 {len(picked)}개만 바로 바꾸기 (AI 키 없이)"
                              if picked and set(picked) == set(report.problem_questions)
@@ -3109,7 +3180,7 @@ def quality_panel(ws: Worksheet) -> None:
                     sheets, settings, active = ss.math_set
                     subj = settings.get("subject", "수학")
                     try:
-                        if subj == "수학":
+                        if _is_calculation(settings):
                             new_ws = arithmetic.replace_blocks(
                                 ws, picked_indices,
                                 grade=settings["grade"], topic=settings["topic"],
@@ -3169,12 +3240,12 @@ def board_view(ws: Worksheet) -> None:
     if c1.button("← 학습지 편집으로", key="board_back", width="stretch"):
         ss.result_view = "edit"
         st.rerun()
-    c2.download_button("📥 전자칠판 HTML 받기 (오프라인용)", board_html, file_name=f"{filename}_전자칠판.html",
+    c2.download_button("📥 큰 화면용 파일 받기 (오프라인용)", board_html, file_name=f"{filename}_전자칠판.html",
                        mime="text/html", type="primary", width="stretch",
-                       help="교실 전자칠판·컴퓨터에서 인터넷 없이 더블클릭해 바로 열 수 있어요.")
-    c3.download_button("📋 교사용 지도안·정답지 받기", guide_html, file_name=f"{filename}_교사용가이드.html",
+                       help="집에서 인터넷 없이 더블클릭해 바로 열 수 있어요.")
+    c3.download_button("📋 부모용 정답·설명 받기", guide_html, file_name=f"{filename}_부모용설명.html",
                        mime="text/html", width="stretch")
-    st.caption("단축키: ←/→ 문제 이동 · Space 정답 보기 · H 풀이 보기 · F 전체 화면 · 그림을 누르면 크게 확대돼요.")
+    st.caption("단축키: ←/→ 문제 이동 · Space 정답·풀이 보기 · H 힌트 보기 · F 전체 화면 · 그림을 누르면 크게 확대돼요.")
     st.iframe(board_html, height=760)
 
 
@@ -3216,23 +3287,23 @@ def page_result() -> None:
     a1, a2, a3 = st.columns([1.2, 1.1, 0.9])
     a1.download_button("💾 인쇄·저장용 파일 받기", html, file_name=f"{filename}.html", mime="text/html", type="primary", width="stretch",
                        help="저장한 파일을 크롬·엣지로 열어 인쇄하세요. 한장에서 다시 열어 고칠 수도 있어요.")
-    with a2.popover("🖥️ 전자칠판·수업 패키지", width="stretch"):
-        st.caption("수업 준비 자료를 AI 키 없이 바로 만들어요.")
-        if st.button("🖥️ 전자칠판 화면 여기서 열기", key="open_board_view", type="primary", width="stretch"):
+    with a2.popover("🏠 아이와 함께 풀기", width="stretch"):
+        st.caption("큰 화면에서 힌트를 보며 함께 풀거나, 짧게 복습해 보세요.")
+        if st.button("🖥️ 한 문제씩 크게 보기", key="open_board_view", type="primary", width="stretch"):
             ss.result_view = "board"
             st.rerun()
         board_html = classroom.render_board(ws, theme=th, level=level)
-        st.download_button("📥 전자칠판 HTML 받기", board_html, file_name=f"{filename}_전자칠판.html",
+        st.download_button("📥 큰 화면용 파일 받기", board_html, file_name=f"{filename}_전자칠판.html",
                            mime="text/html", width="stretch",
-                           help="인터넷 없이 전자칠판에서 더블클릭해 한 문제씩 크게 띄워요.")
+                           help="인터넷 없이 파일을 열어 한 문제씩 크게 봐요.")
         guide_html = classroom.render_teacher_guide(ws, theme=th, level=level, footer=footer)
-        st.download_button("📋 교사용 지도안·정답지 받기", guide_html, file_name=f"{filename}_교사용가이드.html",
+        st.download_button("📋 부모용 정답·설명 받기", guide_html, file_name=f"{filename}_부모용설명.html",
                            mime="text/html", width="stretch",
-                           help="문항별 정답·풀이·수업 발문과 지도 팁이 들어 있어요.")
+                           help="답과 풀이, 아이가 막힐 때 건넬 말을 담았어요.")
         ticket_html = classroom.render_exit_ticket(ws, theme=th, level=level, footer=footer, show_answers=show_answers)
-        st.download_button("🎯 수업 마무리 3문제 받기", ticket_html, file_name=f"{filename}_마무리3문제.html",
+        st.download_button("🎯 짧은 복습지 받기 (최대 3문제)", ticket_html, file_name=f"{filename}_복습.html",
                            mime="text/html", width="stretch",
-                           help="핵심 3문항만 추린 A4 1쪽 형성평가예요.")
+                           help="현재 학습지에서 최대 세 문제와 필요한 자료를 추려요.")
         if ss.get("math_set") and len(ss.math_set[0]) > 1:
             sheets, _, active = ss.math_set
             merged = {**sheets, active: ws}
@@ -3247,7 +3318,7 @@ def page_result() -> None:
             st.caption("모든 장의 문제가 바뀌어요. 고친 내용은 먼저 파일로 받아 두세요.")
             remake_lbl = (
                 "같은 조건으로 숫자 바꾸기" if subj == "수학"
-                else "같은 미션 새 지도·수치로 바꾸기" if subj == "융합 미션"
+                else "같은 미션의 단서 모두 바꾸기" if subj == "융합 미션"
                 else "같은 조건으로 새 문제 바꾸기"
             )
             if st.button(remake_lbl, width="stretch"):
