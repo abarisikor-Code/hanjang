@@ -42,7 +42,7 @@ def _fresh_worksheet_modules() -> None:
 
 _fresh_worksheet_modules()
 
-from worksheet_maker import arithmetic, curriculum, diagnostics, diagrams, docform, extract, forms, hwpx, images, illustration, kinds, llm, progress_card, recovery, scenery, verify
+from worksheet_maker import arithmetic, curriculum, diagnostics, diagrams, docform, extract, forms, hwpx, images, illustration, inspect_ws, kinds, llm, progress_card, recovery, scenery, verify
 from worksheet_maker.render import LEVELS, PER_PAGE, grade_level, level_key, render
 from worksheet_maker.saved import LoadError, unpack
 from worksheet_maker.schema import BLOCK_TYPES, IMAGE_SIZES, QUESTION_TYPES, Block, Worksheet
@@ -2265,6 +2265,11 @@ def page_math():
         topics = arithmetic.TOPICS[grade]
         topic = b.selectbox("배울 내용", topics, index=topics.index(prev["topic"]) if prev.get("topic") in topics else 0,
                             key=f"arith_topic_{grade}")
+        formats = arithmetic.FORMATS
+        problem_format = st.radio("문제 형식", formats, horizontal=True,
+                                  index=formats.index(prev.get("problem_format", formats[0])))
+        if problem_format == formats[1]:
+            st.caption("그림이나 대화를 읽고 생활 속 문제를 풀어요. 정답지에 풀이도 실려요.")
         mode = st.radio("만들 학습지", arithmetic.MODES, horizontal=True,
                         index=arithmetic.MODES.index(prev.get("mode", arithmetic.MODES[0])))
         count = st.number_input("한 장에 몇 문제씩 만들까요?", 1, 30, value=prev.get("count", 10))
@@ -2290,7 +2295,8 @@ def page_math():
         if ss.ws["blocks"]:
             st.caption("새로 만들면 이전 학습지와 임시본이 바뀌어요. 필요한 파일은 먼저 받아 두세요.")
         if st.button("🧮 문제와 정답 만들기", type="primary", width="stretch"):
-            ss.math_settings = dict(grade=grade, topic=topic, count=count, difficulty=difficulty, mode=mode, condition=condition)
+            ss.math_settings = dict(grade=grade, topic=topic, count=count, difficulty=difficulty,
+                                    mode=mode, condition=condition, problem_format=problem_format)
             _make_math(ss.math_settings)
     st.button("처음으로", on_click=go, args=("home",))
 
@@ -2302,7 +2308,7 @@ def math_panel():
             col.button(label, key=f"math_{label}", disabled=label == active, width="stretch",
                        on_click=_switch_math, args=(label,))
         st.caption("아래에서 한 장씩 파일을 받으세요. 새로고침하면 마지막으로 본 한 장만 복구할 수 있어요.")
-    st.caption("수학 문제를 직접 고치면 정답도 함께 확인해 주세요. 이 학습지에서는 AI가 자동으로 답을 바꾸지 않아요.")
+    st.caption("문제를 직접 고치면 그림과 정답·풀이도 확인해 주세요. 자동으로 바뀌지 않아요.")
 
 
 def page_home() -> None:
@@ -2310,7 +2316,7 @@ def page_home() -> None:
     tab_copy()
     st.button("🧮 수학 바로 만들기 · AI 키 없이", key="home_math", type="primary", width="stretch",
               on_click=go, args=("math",))
-    st.caption("1~6학년 연산 연습지 · 난이도별 세 장 · A형과 B형 평가지")
+    st.caption("1~6학년 계산식과 그림 문장제 · 난이도별 세 장 · A형과 B형 평가지")
     st.markdown("#### AI로 학습지 만들기")
     if not api_key:
         with st.container(border=True):
@@ -2923,6 +2929,145 @@ def handoff_panel(ws: Worksheet) -> None:
             st.rerun()
 
 
+def _current_grade() -> int | None:
+    if ss.get("math_set"):
+        return ss.math_set[1].get("grade")
+    if ss.get("last_req") and ss.last_req.get("grade"):
+        return int(ss.last_req["grade"])
+    return None
+
+
+def _apply_partial_ws(new_ws: Worksheet, *, cleared_questions: set[int] | None = None) -> None:
+    """부분 교체·즉시 교정 결과를 적용한다. 되돌리기 이력과 수학 세트를 유지하고 바뀐 위젯 키를 비운다."""
+    _snapshot()
+    old_ids = {b["_id"] for b in ss.ws.get("blocks", []) if "_id" in b}
+    for k in [k for k in list(ss.keys()) if isinstance(k, str) and k.split("_", 1)[0] in old_ids]:
+        del ss[k]
+    data = new_ws.model_dump()
+    for b in data["blocks"]:
+        b["_id"] = _new_id()
+    ss.ws = data
+    ss.rev += 1
+    ss.pop("selected_bid", None)
+    if ss.get("math_set"):
+        sheets, settings, active = ss.math_set
+        sheets[active] = new_ws
+    if cleared_questions and ss.get("generation_warnings"):
+        kept = []
+        for warn in ss.generation_warnings:
+            m = re.search(r"(?:^|\s|\[)(\d{1,2})\s*번", str(warn))
+            if m and int(m.group(1)) in cleared_questions:
+                continue
+            kept.append(warn)
+        ss.generation_warnings = kept
+
+
+def quality_panel(ws: Worksheet) -> None:
+    """완성 화면 자동 품질검사 결과와 문제별 선택 교체 패널."""
+    grade = _current_grade()
+    report = inspect_ws.inspect_worksheet(
+        ws, grade=grade, level=ss.doc_level, warnings=ss.get("generation_warnings") or (),
+    )
+    qmap = inspect_ws.question_block_map(ws)
+    all_qs = list(qmap.keys())
+    if not all_qs and report.ok:
+        return
+
+    if report.ok:
+        title = "✅ 학습지 점검 통과 — 계산·그림·정답 노출·자료·중복 이상 없음"
+        expanded = False
+    else:
+        n_q = len(report.problem_questions)
+        badge = f"문항 {n_q}개·지적 {len(report.findings)}건" if n_q else f"{len(report.findings)}건"
+        title = f"⚠️ 학습지 점검 결과 — 꼭 확인해 주세요 ({badge})"
+        expanded = True
+
+    with st.expander(title, expanded=expanded):
+        # 1) 항목별 체크리스트
+        lines = [f"{'✅' if c.ok else '⚠️'} **{c.label}**: {c.summary}" for c in report.categories]
+        st.markdown("  \n".join(lines))
+
+        # 2) 상세 지적 사항
+        if report.findings:
+            st.divider()
+            for f in report.findings:
+                st.markdown(f"- ⚠️ {md(f.message)}")
+
+        # 3) AI 없이 바로잡기 (계산·수 읽기 검산 / 그림 카드 이름표 가리기)
+        if report.local_fix_count > 0:
+            if st.button(f"🔧 계산·이름표 오류 즉시 바로잡기 ({report.local_fix_count}건 · AI 없이)",
+                         key=f"qa_local_fix_{ss.rev}", type="primary", width="stretch"):
+                fixed, notes = inspect_ws.apply_local_fixes(ws, grade=grade, level=ss.doc_level)
+                fixed_qs = {f.question for f in report.findings if f.fixable_locally and f.question > 0}
+                _apply_partial_ws(fixed, cleared_questions=fixed_qs)
+                ss.p_msg = ("success", f"프로그램 검산으로 {len(notes) or report.local_fix_count}곳을 바로잡았어요. 마음에 안 들면 ↩ 되돌리기로 복원할 수 있어요.")
+                st.rerun()
+
+        # 4) 문제 있는 문항만(또는 원하는 문항만) 골라서 교체
+        if all_qs:
+            st.divider()
+            default_pick = list(report.problem_questions)
+            ms_key = f"qa_pick_{ss.rev}_{len(report.findings)}"
+            picked = st.multiselect(
+                "교체할 문항 고르기" + (" (확인 필요한 문항을 미리 골라 두었어요)" if default_pick else " (바꾸고 싶은 번호를 골라 보세요)"),
+                options=all_qs,
+                default=default_pick,
+                format_func=lambda q: f"{q}번" + (" ⚠️" if q in report.problem_questions else ""),
+                key=ms_key,
+            )
+            picked_indices = [qmap[q] for q in picked if q in qmap]
+            is_math = bool(ss.get("math_set"))
+            if is_math:
+                btn_label = (f"🧮 문제 있는 {len(picked)}개만 바로 바꾸기 (AI 키 없이)"
+                             if picked and set(picked) == set(report.problem_questions)
+                             else f"🧮 고른 {len(picked)}개 문항 바로 바꾸기 (AI 키 없이)")
+                if st.button(btn_label, key=f"qa_math_replace_{ss.rev}", type="primary" if default_pick else "secondary",
+                             disabled=not picked_indices, width="stretch"):
+                    sheets, settings, active = ss.math_set
+                    try:
+                        new_ws = arithmetic.replace_blocks(
+                            ws, picked_indices,
+                            grade=settings["grade"], topic=settings["topic"],
+                            difficulty=settings.get("difficulty", "보통"), mode=settings.get("mode", arithmetic.MODES[0]),
+                            condition=settings.get("condition"), problem_format=settings.get("problem_format", arithmetic.FORMATS[0]),
+                            active_label=active,
+                        )
+                    except ValueError as exc:
+                        st.error(str(exc))
+                    else:
+                        _apply_partial_ws(new_ws, cleared_questions=set(picked))
+                        nums = ", ".join(f"{q}번" for q in picked)
+                        ss.p_msg = ("success", f"{nums} 문항을 새 문제로 바꿨어요. 마음에 안 들면 ↩ 되돌리기를 누르세요.")
+                        st.rerun()
+            else:
+                if not api_key:
+                    st.caption("왼쪽에 Gemini API 키를 넣으면 문제 있는 문항만 골라서 다시 만들 수 있어요.")
+                btn_label = (f"✨ 문제 있는 {len(picked)}개만 다시 만들기"
+                             if picked and set(picked) == set(report.problem_questions)
+                             else f"✨ 고른 {len(picked)}개 문항만 다시 만들기")
+                if st.button(btn_label, key=f"qa_ai_replace_{ss.rev}", type="primary" if default_pick else "secondary",
+                             disabled=not (picked_indices and api_key), width="stretch"):
+                    reasons: dict[int, list[str]] = {}
+                    for f in report.findings:
+                        if f.block_index in picked_indices:
+                            reasons.setdefault(f.block_index, []).append(f.message)
+                    ctx = {**_context(), "grade": grade}
+                    try:
+                        with ai_status(f"고른 문항 {len(picked)}개만 새로 만들고 검산하는 중"):
+                            new_ws, notes, _ = llm.replace_questions(
+                                api_key=api_key, ws=ws, block_indices=picked_indices,
+                                reasons=reasons, context=ctx, model=model,
+                            )
+                    except llm.AnalyzeError as exc:
+                        st.error(str(exc))
+                    else:
+                        _apply_partial_ws(new_ws, cleared_questions=set(picked))
+                        nums = ", ".join(f"{q}번" for q in picked)
+                        extra = f" (자동 검산 {len(notes)}건 반영)" if notes else ""
+                        ss.p_msg = ("success", f"{nums} 문항만 새로 교체했어요{extra}. 마음에 안 들면 ↩ 되돌리기를 누르세요.")
+                        st.rerun()
+
+
 def page_result() -> None:
     _repair_blocks()
     ws = current_worksheet()
@@ -2941,11 +3086,7 @@ def page_result() -> None:
             done = "AI 검토와 계산 검산을 거쳤지만" if reviewed else "계산 문제는 프로그램이 검산했지만"
             st.info(f"{done}, 아이에게 주기 전에 문제와 정답을 한 번 훑어봐 주세요.")
 
-    if ss.get('generation_warnings'):
-        st.warning('⚠️ 자동 수정 뒤에도 확인이 필요한 항목이 남아 있어요. 아래 항목을 꼭 살펴보고 필요한 부분을 직접 고쳐 사용해 주세요.')
-        with st.expander(f'⚠️ 꼭 확인해 주세요 ({len(ss.generation_warnings)}개)', expanded=True):
-            for warn in ss.generation_warnings:
-                st.write(warn)
+    quality_panel(ws)
     if ss.get('generation_notes'):
         st.info('학습지를 만들었어요. 이야기 연결이나 문제 구성에 대한 참고 사항이 있어요. 필요하면 내용을 고쳐 사용해 주세요.')
         with st.expander('이야기·구성 참고 사항'):

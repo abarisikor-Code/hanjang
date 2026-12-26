@@ -368,7 +368,10 @@ def normalize(spec) -> dict:
                 for i, e in enumerate(raw[:6]) if _is_emoji(e)]
         if not rows:
             return {}
-        return {"kind": kind, "emojis": [r[0] for r in rows], "labels": [r[1] for r in rows], "counts": [r[2] for r in rows]}
+        result = {"kind": kind, "emojis": [r[0] for r in rows], "labels": [r[1] for r in rows], "counts": [r[2] for r in rows]}
+        if spec.get("strip") is True and result["counts"] == [1, 1]:
+            result["strip"] = True
+        return result
     if kind == "pictograph":
         labels, values = _strs(d.get("labels"), 6), _nums(d.get("values"), 6)
         n = min(len(labels), len(values))
@@ -705,6 +708,11 @@ def _draw_shape(s: dict) -> Markup:
                for k in range(n)]
     else:
         pts = table[sh]
+    # 가로·세로 두 길이를 읽는 직사각형은 오른쪽의 소수·분수 단위까지 선과 띄워 둔다.
+    labeled_rectangle = sh == "rectangle" and len(s["side_labels"]) == 2 and len(s["side_labels"][1]) <= 8
+    if labeled_rectangle:
+        W, H = 400, 148
+        pts = [(60, 40), (310, 40), (310, 136), (60, 136)]
     out = [f'<polygon points="{" ".join(f"{x:.1f},{y:.1f}" for x, y in pts)}" fill="none" stroke="{INK}" stroke-width="2"/>']
     if sh in ("right_triangle", "square", "rectangle"):
         corners = [0] if sh == "right_triangle" else range(4)
@@ -720,7 +728,11 @@ def _draw_shape(s: dict) -> Markup:
         mx, my = (x1 + x2) / 2, (y1 + y2) / 2
         dx, dy = mx - cx, my - cy
         d = math.hypot(dx, dy) or 1
-        out.append(_text(mx + dx / d * 20, my + dy / d * 20 + 5, lab, 13))
+        if labeled_rectangle and i == 1:
+            size = min(14, 76 / max(1, sum(_cw(c) for c in lab)))
+            out.append(_text(mx + 8, my + 5, lab, size, anchor="start"))
+        else:
+            out.append(_text(mx + dx / d * 20, my + dy / d * 20 + 5, lab, 13))
     return _svg(W, H, "".join(out), sh)
 
 
@@ -769,6 +781,17 @@ def _draw_base_ten(s: dict) -> Markup:
 
 
 def _draw_scene(s: dict) -> Markup:
+    if s.get("strip"):
+        # 두 수를 읽는 자료는 그림과 수량을 나란히 놓아 풀이 공간을 남긴다.
+        parts = []
+        for i, (icon, label) in enumerate(zip(s["emojis"], s["labels"])):
+            x = 4 + i * 204
+            size = min(19, 132 / max(1, sum(_cw(c) for c in label)))
+            parts.append(f'<rect class="dg-frame" x="{x}" y="4" width="196" height="54" rx="10" '
+                         f'fill="none" stroke="{INK}" stroke-width="1.5"/>')
+            parts.append(_emoji(x + 28, 31, icon, 32))
+            parts.append(_text(x + 120, 31 + size * .35, label, size, weight=700))
+        return _svg(408, 62, "".join(parts), " / ".join(s["labels"]))
     cell, out, x = 110, [], 10
     W = 20 + cell * len(s["emojis"])
     for e, lab, n in zip(s["emojis"], s["labels"], s["counts"]):

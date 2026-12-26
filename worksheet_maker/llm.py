@@ -1715,6 +1715,131 @@ HTML, CSS, 디자인은 만들지 않는다.
     return _fix_choice_answers(Worksheet(blocks=[new])).blocks[0]
 
 
+def replace_questions(
+    *,
+    api_key: str,
+    ws: Worksheet,
+    block_indices: list[int] | tuple[int, ...],
+    reasons: dict[int, list[str]],
+    context: dict,
+    model: str = MODELS[0],
+) -> tuple[Worksheet, list[str], str]:
+    """학습지에서 문제가 있거나 사용자가 고른 문항만 한 번의 호출로 교체하고 검산한다.
+    교체 대상 문항과 그 바로 앞 연결 자료·도식 외의 다른 문항은 변경하지 않는다."""
+    from google import genai
+    from . import partial_repair, verify
+
+    if not api_key.strip():
+        raise AnalyzeError("Gemini API 키가 없습니다. 왼쪽 설정에 입력해 주세요.")
+    targets = sorted({int(i) for i in block_indices if 0 <= int(i) < len(ws.blocks)})
+    if not targets:
+        raise AnalyzeError("교체할 문항을 하나 이상 골라 주세요.")
+
+    # 문항 번호 매핑과 교체 허용 범위(대상 문항 + 바로 앞 자료·도식) 계산
+    q_num_of: dict[int, int] = {}
+    q_num = 0
+    for idx, b in enumerate(ws.blocks):
+        if b.type in QUESTION_TYPES:
+            q_num += 1
+            q_num_of[idx] = q_num
+
+    allowed_edit = set(targets)
+    for idx in targets:
+        if idx > 0 and ws.blocks[idx - 1].type in ("diagram", "reading", "table", "text", "concept"):
+            allowed_edit.add(idx - 1)
+
+    issues = []
+    for idx in targets:
+        qn = q_num_of.get(idx, 0)
+        why = "; ".join(reasons.get(idx) or []) or "같은 학습 목표와 난이도의 새 문제로 교체"
+        issues.append({
+            "at": idx,
+            "question": qn,
+            "evidence": why,
+            "fix": "이 문항의 문제를 해결한 새 문항으로 교체하고, 연결된 바로 앞 자료·도식이 원인이면 함께 바로잡는다. 정답과 해설을 다시 풀어 확인한다.",
+        })
+
+    grade = context.get("grade")
+    subject = context.get("subject") or ws.subject or ""
+    level = context.get("level") or ""
+    goals = "; ".join(context.get("goals") or ws.goals or []) or "(없음)"
+    frac_note = fraction_rule(grade) if grade else ""
+    base_instruction = f"""너는 초등 학습지 문항을 정밀하게 교체하는 교사다.
+아래 학습지에서 지정된 문제 문항만 교체한다. 다른 문항과 머리말은 건드리지 않는다.
+
+## 학습지 조건
+- 제목: {context.get('title') or ws.title} / 과목: {subject} / 단원: {context.get('unit') or ws.unit}
+- 학년·대상: {f'{grade}학년' if grade else level}
+- 학습 목표: {goals}
+- 교체 대상 배열 위치(at): {targets} (그 외 문항은 절대 수정·삭제하지 않는다)
+{frac_note}
+
+## 교체 규칙
+- 각 대상 문항의 지적 사유(정답 노출·자료 누락·그림 불일치·중복·학년 범위 등)를 근본적으로 해결해 새 문항으로 바꾼다.
+- 바로 앞의 도식·표·읽기 자료가 문제 원인이면 해당 앞 블록도 함께 고칠 수 있다.
+- 다른 문항과 겹치지 않는 새 상황·숫자를 쓰고, 문항 수와 종류(필요 시 더 적합한 문항 종류)를 자연스럽게 맞춘다.
+- 문항 번호·선택지 번호는 쓰지 않는다. 선택형 answer는 ①~⑤ 번호만, 빈칸은 본문에 [[정답]]으로 쓴다.
+- answer와 solution을 빠짐없이 쓰고, 계산은 직접 다시 풀어 검산한다.
+
+## 구성요소 형식
+{component_guide()}
+"""
+    draft = ws.model_dump()
+    prompt = partial_repair.prompt(base_instruction, draft, issues, "worksheet")
+    patch_schema = partial_repair.schema("worksheet")
+    client = genai.Client(api_key=api_key.strip())
+
+    def _validate_and_apply(raw: str) -> Worksheet:
+        patch = _parse_json(raw)
+        if not isinstance(patch, dict) or not patch.get("block_edits"):
+            raise _BrokenOutput("교체할 문항 수정 조각이 비어 있습니다.")
+        patch = {**patch, "header": {}}  # 머리말은 바꾸지 않는다
+        for edit in patch["block_edits"]:
+            at, delete = edit.get("at"), edit.get("delete")
+            if type(at) is not int or type(delete) is not int:
+                raise _BrokenOutput("부분 수정 위치 형식이 올바르지 않습니다.")
+            touched = set(range(at, at + delete))
+            # 허용 범위 밖의 기존 문항을 건드리지 못하게 막는다
+            if any(i not in allowed_edit and 0 <= i < len(ws.blocks) and ws.blocks[i].type in QUESTION_TYPES for i in touched):
+                raise _BrokenOutput("선택하지 않은 다른 문항을 수정하려고 했습니다.")
+            if delete == 0 and at not in allowed_edit and (at - 1) not in allowed_edit:
+                raise _BrokenOutput("선택한 문항과 관련 없는 위치에 삽입하려고 했습니다.")
+        patched = partial_repair.apply(draft, patch, "worksheet")
+        # 원본의 장식·이미지 등 AI가 다루지 않는 필드는 보존
+        patched["scene"] = draft.get("scene") or {}
+        patched["art"] = draft.get("art") or {}
+        try:
+            new_ws = Worksheet.model_validate(patched)
+        except ValidationError as e:
+            raise _BrokenOutput(f"교체된 문항 형식이 올바르지 않습니다: {e}") from e
+        if not any(b.type in QUESTION_TYPES for b in new_ws.blocks):
+            raise _BrokenOutput("교체 결과에 문항이 남아 있지 않습니다.")
+        return new_ws
+
+    raw, used_model = _generate_with_retry(client, model, prompt, [], patch_schema)
+    try:
+        new_ws = _validate_and_apply(raw)
+    except (_BrokenOutput, ValueError) as first_err:
+        # 한 번 더 다른 모델로 재시도해 부분 교체 안정성을 높인다
+        fallback = next((m for m in MODELS if m != used_model), used_model)
+        try:
+            raw2, used_model = _generate_with_retry(client, fallback, prompt, [], patch_schema)
+            new_ws = _validate_and_apply(raw2)
+        except Exception as e:
+            raise AnalyzeError(f"선택한 문항을 교체하는 중 응답 형식이 맞지 않았습니다. 다시 시도해 주세요. ({first_err})") from e
+
+    # 교체 직후 프로그램 검산·번호 정리·이름표 가리기 자동 실행
+    verify.strip_numbers(new_ws)
+    verify.drop_empty_tables(new_ws)
+    new_ws = _fix_choice_answers(new_ws)
+    reduce = (grade >= 5) if isinstance(grade, int) else (level == "upper")
+    notes = verify.check(new_ws, reduce=reduce) + verify.check_number_words(new_ws)
+    masked = verify.mask_scene_answer_labels(new_ws)
+    if masked:
+        notes.append(f"그림 카드 이름표 정답 노출 {masked}곳을 가렸어요.")
+    return new_ws, notes, used_model
+
+
 # ----- 검토: 다 만든 학습지를 AI가 한 번 더 풀어 보고 정답·학년 범위를 확인한다 -----
 _REVIEW_SCHEMA = {
     "type": "object",
