@@ -56,7 +56,7 @@ LOCAL = os.getenv("HANJANG_LOCAL") == "1"
 if LOCAL:
     load_dotenv(ENV_FILE)
 
-PRIVACY = ("학생 이름·얼굴·성적·답안 등 개인을 알아볼 수 있는 정보는 빼 주세요. "
+PRIVACY = ("아이 이름·얼굴·성적·답안 등 개인을 알아볼 수 있는 정보는 빼 주세요. "
            "AI 기능을 쓰면 요청과 관련 자료가 Google Gemini로 전송돼요. 무료 서비스에서는 "
            "제품 개선에 쓰이거나 사람이 검토할 수 있어요. [구글 약관](https://ai.google.dev/gemini-api/terms#unpaid-services)")
 KEY_URL = "https://aistudio.google.com/apikey"
@@ -409,7 +409,7 @@ with st.sidebar:
             st.button("💾 이 브라우저에 키 저장", on_click=_save_browser_key, width="stretch", type="primary", disabled=generation_busy,
                       key="save_browser_key",
                       help="다음에 접속할 때 키가 자동으로 채워져요. 키는 이 컴퓨터의 이 브라우저에만 남고 서버에는 저장되지 않아요.")
-            st.caption("저장하지 않으면 새로 고침하거나 창을 닫을 때 지워져요. 학교 공용 컴퓨터에서는 저장하지 마세요.")
+            st.caption("저장하지 않으면 새로 고침하거나 창을 닫을 때 지워져요. 여러 사람이 같이 쓰는 공용 컴퓨터에서는 저장하지 마세요.")
         if saved in ("savefail:format", "savefail:empty"):
             st.warning("⚠️ 키를 알아보지 못해 저장하지 못했어요. 키를 다시 복사해 붙여 넣은 뒤 저장해 주세요.")
         elif probe.startswith("blocked") or probe == "readback" or saved.startswith("savefail"):
@@ -2440,22 +2440,23 @@ def math_panel():
 
 def page_home() -> None:
     st.markdown("# 📝 한장")
+    st.caption("초등 1~6학년 아이와 집에서 바로 뽑아 푸는 A4 학습지와 정답지")
     tab_copy()
-    st.button("⚡ 과목별 바로 만들기 · AI 키 없이 (수·국·영·사·과·융합 미션)", key="home_math", type="primary", width="stretch",
-              on_click=go, args=("math",))
-    st.caption("1~6학년 수학(계산식·그림 문장제) · 국어 · 영어 · 사회 · 과학 · 스토리 융합 미션 · 난이도별 세 장 · A·B형 평가지")
-    st.markdown("#### AI로 학습지 만들기")
+    with st.container(border=True):
+        st.markdown("### ⚡ AI 키 없이 바로 만들기")
+        st.caption("회원가입·API 키 없이 10초 만에 완성해요 · 1~6학년 수학(계산·그림 문장제) · 국어 · 영어 · 사회 · 과학 · **우리 가족 융합 미션** · 난이도별 세 장")
+        st.button("⚡ 과목별 바로 만들기 · AI 키 없이 시작 →", key="home_math", type="primary", width="stretch",
+                  on_click=go, args=("math",))
+    st.markdown("#### ✨ AI로 자유 주제 학습지 만들기 (선택 · 무료 키 필요)")
     if not api_key:
-        with st.container(border=True):
-            st.markdown("### 🔑 AI로 만들 때는 Gemini API 키를 넣어 주세요")
-            st.caption("말로 주문하기와 AI 문제 만들기에 필요해요. 키는 무료로 받을 수 있고, 한 번만 하면 돼요. "
-                       "넣은 키는 왼쪽 🔑 Gemini API 키 칸에 들어가요.")
+        with st.expander("🔑 처음이신가요? 무료 Gemini API 키 넣는 방법 (한 번만 하면 돼요)", expanded=False):
+            st.caption("말로 주문하기와 AI 자유 주제 만들기에만 필요해요. 넣은 키는 왼쪽 🔑 Gemini API 키 칸에 들어가요.")
             key_help()
     with st.container(border=True):
         st.markdown("### 💬 말로 주문하기")
         st.caption(PRIVACY)
         with st.form("nl_form", border=False):
-            text = st.text_input("어떤 학습지가 필요한지 편하게 적어 주세요", key="nl_text",
+            text = st.text_input("아이에게 필요한 학습지를 편하게 적어 주세요", key="nl_text",
                                  placeholder="예: 3학년 수학 덧셈과 뺄셈이랑 국어 발표 관련 내용으로 만들어 줘")
             asked = st.form_submit_button("✨ 알아서 골라 주기", type="primary", width="stretch")
         st.caption("학년·과목·배울 내용을 골라 둔 화면으로 넘어가요. 확인만 하고 만들면 돼요. (5초쯤)")
@@ -2467,11 +2468,11 @@ def page_home() -> None:
                 st.error(str(e))
             else:
                 st.rerun()
-    st.markdown("##### 또는 직접 골라서 만들기")
+    st.markdown("##### 또는 직접 골라서 만들기 (AI)")
     cards = [
-        ("📘", "한 과목 학습지", "학년·과목·배울 내용만 고르면\n학습지와 정답지를 만들어요.", "s1", "가장 쉬워요 · 처음이라면 여기!"),
+        ("📘", "한 과목 학습지", "학년·과목·배울 내용만 고르면\n학습지와 정답지를 만들어요.", "s1", "가장 쉬워요 · 단원별 맞춤 연습"),
         ("🔗", "여러 과목 융합 과제", "수학+사회처럼 두세 과목을 엮어\n생활 속 주제로 푸는 과제를 만들어요.", "f1", "프로젝트·이야기 문제·탐구"),
-        ("📂", "내 자료로 만들기", "교과서·학습지 파일, 마음에 드는\n학습지 사진으로 만들거나 직접 만들어요.", "tools", "선생님·익숙한 분께 추천"),
+        ("📂", "내 자료로 만들기", "교과서·문제집 파일, 마음에 드는\n학습지 사진으로 만들거나 직접 만들어요.", "tools", "가진 자료·사진으로 만들 때"),
     ]
     cols = st.columns(3, gap="medium")
     for col, (emoji, title, desc, page, tag) in zip(cols, cards):
@@ -2491,9 +2492,10 @@ def page_home() -> None:
             kind, msg = ss.pop("open_msg")
             (st.success if kind == "success" else st.error)(msg)
     with c2.container(border=True):
-        st.markdown("**처음이세요? 이렇게 하면 돼요**")
-        st.markdown("1. 위에서 **📘 한 과목 학습지**를 누르세요  \n2. 학년·과목 → 배울 내용 → 모양을 차례로 고르세요  \n"
-                    "3. **✨ 학습지 만들기**를 누르세요. 주제를 엮고 내용을 검토하는 데 몇 분 걸릴 수 있어요.  \n4. **💾 저장**하고 **🖨 인쇄**하세요")
+        st.markdown("**처음이세요? 이렇게 쓰면 편해요**")
+        st.markdown("1. **키 없이 바로 쓰기**: 맨 위 **⚡ 과목별 바로 만들기**를 누르면 10초 만에 완성돼요.  \n"
+                    "2. **자유 주제로 만들기**: 왼쪽에 무료 Gemini API 키를 넣고 **말로 주문하기**나 카드를 골라 보세요.  \n"
+                    "3. 완성 화면에서 문제를 다듬고 **🏠 아이와 함께 풀기** 또는 **💾 저장·인쇄**로 바로 활용하세요.")
         if ss.ws["blocks"]:
             st.button(f"✏️ 만들던 학습지 계속하기 — '{ss.ws['title']}'", width="stretch", on_click=go, args=("result",))
 
@@ -2594,7 +2596,7 @@ def page_fusion(step: int) -> None:
 # 📂 내 자료로 만들기
 # =====================================================================
 TOOLS = {
-    "material": ("📄", "파일·글로 만들기", "교과서 본문, 수업 자료(PDF·사진·한글·워드)를 넣으면 학습지로 정리해요."),
+    "material": ("📄", "파일·글로 만들기", "교과서 본문, 공부 자료(PDF·사진·한글·워드)를 넣으면 학습지로 정리해요."),
     "reference": ("🖼️", "마음에 드는 학습지 따라 만들기", "학습지 사진·PDF를 올리면 내용과 모양을 가져와요."),
     "blank": ("✏️", "빈 학습지에서 직접 만들기", "제목·목표만 적고 AI로 채우거나, 한 칸씩 직접 만들어요."),
     "open": ("📂", "저장한 학습지 열기", "한장에서 저장한 HTML 파일을 다시 열어 고쳐요."),
@@ -2645,7 +2647,7 @@ def tool_material() -> None:
     uploads = st.file_uploader("파일 올리기 (PDF·사진·HWPX·DOCX·TXT, 여러 개 가능)", type=extract.SUPPORTED,
                                accept_multiple_files=True, key="mat_files")
     with st.form("mat_form", border=False):
-        pasted = st.text_area("또는 내용 붙여넣기", height=150, key="mat_text", placeholder="수업 자료 내용")
+        pasted = st.text_area("또는 내용 붙여넣기", height=150, key="mat_text", placeholder="교과서 본문이나 정리할 내용")
         extra = st.text_input("더 바라는 점 (선택)", key="mat_extra", placeholder="예: 마지막에 서술형 문항 2개를 넣어 줘")
         make_questions = st.checkbox("문제가 부족하면 AI가 더 만들기", value=True, key="mat_q", help="끄면 원문에 있는 문제만 옮겨요.")
         go_mat = st.form_submit_button("✨ 학습지로 만들기", type="primary", width="stretch")
@@ -2996,7 +2998,7 @@ def handoff_panel(ws: Worksheet) -> None:
         st.markdown("1. 아래 버튼으로 **ChatGPT를 열어요.**\n2. 복사한 요청문을 채팅창에 **붙여넣고 보내세요.**\n3. 완성된 그림을 **컴퓨터에 저장하세요.**")
         st.link_button("ChatGPT 열기 ↗", "https://chatgpt.com/", type="primary", width="stretch")
         st.info("그림을 저장한 뒤, 이 ‘한장’ 탭으로 돌아오세요. 다음 단계에서 그림을 올려요.")
-        st.caption("글자 없는 가로 대표 삽화 한 장을 받아요. 수업 내용은 요청문에 함께 들어 있어요.")
+        st.caption("글자 없는 가로 대표 삽화 한 장을 받아요. 학습지 내용은 요청문에 함께 들어 있어요.")
         with st.expander("요청문을 다시 복사하고 싶어요"):
             st.code(_art_request(ws)[0], language=None, wrap_lines=True, height=220)
         st.button("그림을 저장했어요 → 한장에 올리기", type="primary", key="art_next_3", on_click=_art_go, args=(3,))
