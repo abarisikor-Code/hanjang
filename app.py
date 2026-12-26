@@ -42,7 +42,7 @@ def _fresh_worksheet_modules() -> None:
 
 _fresh_worksheet_modules()
 
-from worksheet_maker import arithmetic, classroom, curriculum, diagnostics, diagrams, docform, extract, forms, hwpx, images, illustration, inspect_ws, kinds, llm, progress_card, recovery, scenery, subjects as subject_engine, verify
+from worksheet_maker import arithmetic, classroom, curriculum, diagnostics, diagrams, docform, extract, forms, hwpx, images, illustration, inspect_ws, kinds, llm, missions, progress_card, recovery, scenery, subjects as subject_engine, verify
 from worksheet_maker.render import LEVELS, PER_PAGE, grade_level, level_key, render
 from worksheet_maker.saved import LoadError, unpack
 from worksheet_maker.schema import BLOCK_TYPES, IMAGE_SIZES, QUESTION_TYPES, Block, Worksheet
@@ -2250,6 +2250,12 @@ def _make_math(settings):
         if subj == "수학":
             arith_args = {k: v for k, v in settings.items() if k != "subject"}
             sheets = arithmetic.make(**arith_args)
+        elif subj == "융합 미션":
+            sheets = missions.make(
+                settings["topic"], grade=settings["grade"],
+                difficulty=settings.get("difficulty", "보통"),
+                mode=settings.get("mode", missions.MODES[0]),
+            )
         else:
             sheets = subject_engine.make(
                 subject=subj, grade=settings["grade"], topic=settings["topic"],
@@ -2266,9 +2272,9 @@ def _make_math(settings):
 
 def page_math():
     st.markdown("## ⚡ 과목별 바로 만들기")
-    st.caption("AI 키가 필요 없어요. 수학·국어·영어·사회·과학 문제와 그림·정답을 한장이 바로 만들어요. 이미 배운 단원을 골라 주세요.")
+    st.caption("AI 키가 필요 없어요. 수학·국어·영어·사회·과학 문제와 스토리 융합 미션을 그림·정답까지 한장이 바로 만들어요.")
     prev = ss.get("math_settings", {})
-    all_subjects = ("수학", *subject_engine.SUBJECTS)
+    all_subjects = ("수학", *subject_engine.SUBJECTS, "융합 미션")
     with st.container(border=True):
         subj = st.radio("과목", all_subjects, horizontal=True,
                         index=all_subjects.index(prev.get("subject", "수학")) if prev.get("subject") in all_subjects else 0,
@@ -2311,6 +2317,34 @@ def page_math():
             if st.button("🧮 문제와 정답 만들기", type="primary", width="stretch"):
                 ss.math_settings = dict(subject="수학", grade=grade, topic=topic, count=count, difficulty=difficulty,
                                         mode=mode, condition=condition, problem_format=problem_format)
+                _make_math(ss.math_settings)
+        elif subj == "융합 미션":
+            st.caption("앞 미션에서 찾은 단서(거리·측정값·예산·그래프)가 다음 미션 계산과 마지막 글쓰기로 이어지는 스토리형 융합 학습지예요.")
+            a, b = st.columns([1, 2])
+            grades = missions.GRADES
+            prev_g = prev.get("grade") if prev.get("grade") in grades else grades[0]
+            grade = a.selectbox("학년", grades, index=grades.index(prev_g), format_func=lambda g: f"{g}학년",
+                                key="mission_grade")
+            topics = missions.topics_for(grade)
+            topic = b.selectbox("미션 주제", topics, index=topics.index(prev["topic"]) if prev.get("topic") in topics else 0,
+                                key=f"mission_topic_{grade}")
+            meta = missions.MISSION_BY_ID[missions.id_of(topic)]
+            st.info(f"**융합 과목**: {meta[3]}  \n{meta[4]}")
+            mode = st.radio("만들 학습지", missions.MODES, horizontal=True,
+                            index=missions.MODES.index(prev.get("mode", missions.MODES[0])),
+                            key="mission_mode")
+            difficulty = "보통"
+            if mode != missions.MODES[1]:
+                difficulty = st.radio("난이도", missions.LEVELS, horizontal=True,
+                                      index=missions.LEVELS.index(prev.get("difficulty", "보통")),
+                                      key="mission_diff")
+            if ss.get("form"):
+                st.caption("현재 선택한 내 양식을 그대로 사용해요. 완성 화면의 디자인 탭에서 바꿀 수 있어요.")
+            if ss.ws["blocks"]:
+                st.caption("새로 만들면 이전 학습지와 임시본이 바뀌어요. 필요한 파일은 먼저 받아 두세요.")
+            if st.button("🗺️ 융합 미션 학습지 만들기", type="primary", width="stretch"):
+                ss.math_settings = dict(subject="융합 미션", grade=grade, topic=topic,
+                                        difficulty=difficulty, mode=mode)
                 _make_math(ss.math_settings)
         else:
             a, b = st.columns([1, 2])
@@ -2357,9 +2391,9 @@ def math_panel():
 def page_home() -> None:
     st.markdown("# 📝 한장")
     tab_copy()
-    st.button("⚡ 과목별 바로 만들기 · AI 키 없이 (수·국·영·사·과)", key="home_math", type="primary", width="stretch",
+    st.button("⚡ 과목별 바로 만들기 · AI 키 없이 (수·국·영·사·과·융합 미션)", key="home_math", type="primary", width="stretch",
               on_click=go, args=("math",))
-    st.caption("1~6학년 수학(계산식·그림 문장제) · 국어 · 영어 · 사회 · 과학 · 난이도별 세 장 · A·B형 평가지")
+    st.caption("1~6학년 수학(계산식·그림 문장제) · 국어 · 영어 · 사회 · 과학 · 스토리 융합 미션 · 난이도별 세 장 · A·B형 평가지")
     st.markdown("#### AI로 학습지 만들기")
     if not api_key:
         with st.container(border=True):
@@ -3060,7 +3094,13 @@ def quality_panel(ws: Worksheet) -> None:
             )
             picked_indices = [qmap[q] for q in picked if q in qmap]
             is_math = bool(ss.get("math_set"))
-            if is_math:
+            if is_math and ss.math_set[1].get("subject") == "융합 미션":
+                st.caption("융합 미션은 앞 미션의 단서가 뒤 미션으로 이어져 있어요. 지도와 수치를 새로 바꾸려면 아래 버튼을 눌러 주세요.")
+                if st.button("🗺️ 새 지도·수치로 융합 미션 새로 만들기 (AI 키 없이)",
+                             key=f"qa_mission_remake_{ss.rev}", type="primary" if default_pick else "secondary",
+                             width="stretch"):
+                    _make_math(ss.math_set[1])
+            elif is_math:
                 btn_label = (f"🧮 문제 있는 {len(picked)}개만 바로 바꾸기 (AI 키 없이)"
                              if picked and set(picked) == set(report.problem_questions)
                              else f"🧮 고른 {len(picked)}개 문항 바로 바꾸기 (AI 키 없이)")
@@ -3205,9 +3245,19 @@ def page_result() -> None:
         if ss.get("math_set"):
             subj = ss.math_set[1].get("subject", "수학")
             st.caption("모든 장의 문제가 바뀌어요. 고친 내용은 먼저 파일로 받아 두세요.")
-            if st.button("같은 조건으로 숫자 바꾸기" if subj == "수학" else "같은 조건으로 새 문제 바꾸기", width="stretch"):
+            remake_lbl = (
+                "같은 조건으로 숫자 바꾸기" if subj == "수학"
+                else "같은 미션 새 지도·수치로 바꾸기" if subj == "융합 미션"
+                else "같은 조건으로 새 문제 바꾸기"
+            )
+            if st.button(remake_lbl, width="stretch"):
                 _make_math(ss.math_set[1])
-            st.button("수학 설정 바꾸기" if subj == "수학" else "바로 만들기 설정 바꾸기", on_click=go, args=("math",), width="stretch")
+            setting_lbl = (
+                "수학 설정 바꾸기" if subj == "수학"
+                else "융합 미션 설정 바꾸기" if subj == "융합 미션"
+                else "바로 만들기 설정 바꾸기"
+            )
+            st.button(setting_lbl, on_click=go, args=("math",), width="stretch")
         elif req:
             st.caption("새 문제를 만들면 지금 학습지를 대신해요. 고친 내용을 남기려면 먼저 파일을 저장하세요.")
             if not api_key:
