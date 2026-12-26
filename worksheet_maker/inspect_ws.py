@@ -105,8 +105,10 @@ def _duplicate_and_empty_findings(ws: Worksheet, qmap: dict[int, int]) -> list[F
                     break
                 seen_items[key] = k
             continue
-        # 4) 문항 본문 중복 (그림이 다르면 별개 문항으로 본다)
+        # 4) 문항 본문 중복 (그림이 다르면 별개, 선택형은 보기까지 같을 때 중복으로 본다)
         key = _norm_text(b.body or b.title)
+        if b.type == "multiple_choice" and b.items:
+            key += "|" + "|".join(sorted(_norm_text(o) for o in b.items))
         if len(key) >= 8 and not b.figure:
             if key in seen_body:
                 prev_q = seen_body[key]

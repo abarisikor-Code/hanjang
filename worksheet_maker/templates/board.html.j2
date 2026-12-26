@@ -1,0 +1,539 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ ws.title }} — 전자칠판 수업 화면</title>
+<style>
+:root {
+  {{ theme_vars }}
+  --bg: #f4f6fa;
+  --surface: #ffffff;
+  --text: var(--c-ink, #1c2434);
+  --sub: var(--c-muted, #4b5d7a);
+  --line: var(--c-border, #cbd5e1);
+  --scale: 1;
+}
+body.dark {
+  --bg: #111b17;
+  --surface: #182721;
+  --text: #f3f7f4;
+  --sub: #b7cbc0;
+  --line: #345245;
+  --c-tint: #1f332b;
+  --c-tint2: #274035;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  font-family: "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+.topbar {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 20px;
+  background: var(--surface);
+  border-bottom: 2px solid var(--line);
+}
+.top-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.badge {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: var(--c-main, #1d5fd6); color: #fff;
+  font-weight: 700; font-size: 14px; padding: 5px 12px; border-radius: 999px; white-space: nowrap;
+}
+.top-title { font-size: 16px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 36vw; }
+.tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.tbtn {
+  border: 1.5px solid var(--line); background: var(--surface); color: var(--text);
+  font: 600 13.5px/1 inherit; padding: 8px 11px; border-radius: 9px; cursor: pointer;
+}
+.tbtn:hover { border-color: var(--c-main, #1d5fd6); }
+.tbtn.on { background: var(--c-main, #1d5fd6); color: #fff; border-color: var(--c-main, #1d5fd6); }
+.timer-box {
+  display: inline-flex; align-items: center; gap: 5px;
+  background: var(--c-tint, #f2f7ff); border: 1.5px solid var(--line);
+  padding: 4px 8px; border-radius: 10px;
+}
+.timer-disp {
+  font-variant-numeric: tabular-nums; font-weight: 800; font-size: 16px;
+  min-width: 52px; text-align: center; color: var(--c-main, #1d5fd6);
+}
+body.dark .timer-disp { color: #fde68a; }
+.timer-disp.done { color: #dc2626; }
+.tmini {
+  border: 1px solid var(--line); background: var(--surface); color: var(--text);
+  font: 600 12px/1 inherit; padding: 5px 7px; border-radius: 6px; cursor: pointer;
+}
+
+.stage {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 14px 22px;
+  overflow: auto;
+}
+.slide {
+  display: none;
+  margin: auto;
+  width: 100%;
+  max-width: 1120px;
+  min-height: 440px;
+  background: var(--surface);
+  border: 2px solid var(--line);
+  border-radius: 20px;
+  padding: 22px 32px;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, .08);
+  font-size: calc(22px * var(--scale));
+  line-height: 1.55;
+}
+.slide.active { display: flex; flex-direction: column; justify-content: space-between; gap: 14px; }
+
+/* 표지 슬라이드 */
+.cover { text-align: center; justify-content: center !important; align-items: center; gap: 20px; }
+.cover-meta { font-size: .72em; font-weight: 700; color: var(--c-main, #1d5fd6); }
+body.dark .cover-meta { color: #93c5fd; }
+.cover h1 { margin: 0; font-size: 1.7em; line-height: 1.3; }
+.cover-goals {
+  text-align: left; max-width: 780px; width: 100%;
+  background: var(--c-tint, #f2f7ff); border: 1.5px solid var(--line);
+  border-radius: 14px; padding: 18px 26px; font-size: .84em;
+}
+.cover-goals h3 { margin: 0 0 10px; font-size: .9em; color: var(--c-main, #1d5fd6); }
+body.dark .cover-goals h3 { color: #93c5fd; }
+.cover-goals ul { margin: 0; padding-left: 24px; }
+.start-btn {
+  margin-top: 8px; border: 0; background: var(--c-main, #1d5fd6); color: #fff;
+  font: 800 .95em/1 inherit; padding: 16px 36px; border-radius: 14px; cursor: pointer;
+}
+
+/* 문항·자료 슬라이드 */
+.s-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.q-badge {
+  display: inline-flex; align-items: center; gap: 10px;
+  font-weight: 800; font-size: .82em; color: var(--c-main, #1d5fd6);
+}
+body.dark .q-badge { color: #93c5fd; }
+.q-num-pill {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 44px; height: 44px; padding: 0 12px; border-radius: 999px;
+  background: var(--c-main, #1d5fd6); color: #fff; font-size: 1em;
+}
+.q-type-chip {
+  font-size: .62em; padding: 4px 10px; border-radius: 999px;
+  background: var(--c-tint2, #e5efff); color: var(--text);
+}
+.s-main { display: flex; flex-direction: column; gap: 18px; }
+.q-body p { margin: 0 0 10px; }
+.q-body p:last-child { margin-bottom: 0; }
+.frac {
+  display: inline-flex; flex-direction: column; vertical-align: middle;
+  text-align: center; font-size: .82em; line-height: 1.1; margin: 0 .14em;
+}
+.frac > span { padding: 0 .18em; }
+.frac > .num { border-bottom: 2px solid currentColor; }
+.blank {
+  display: inline-block; min-width: 4.5em; height: 1.15em;
+  border-bottom: 3px solid var(--c-main, #1d5fd6);
+  background: var(--c-tint, #f2f7ff); border-radius: 6px 6px 0 0;
+  margin: 0 4px; vertical-align: -.18em;
+}
+.fig-box {
+  display: flex; justify-content: center; align-items: center;
+  background: #ffffff; border: 1.5px solid var(--line); border-radius: 14px;
+  padding: 14px 18px; cursor: zoom-in; position: relative;
+}
+.fig-box svg, .fig-box img { max-width: 100%; max-height: 215px; width: auto; height: auto; display: block; }
+.fig-hint {
+  position: absolute; right: 10px; bottom: 8px;
+  font-size: 12px; color: #64748b; background: rgba(255,255,255,.9);
+  padding: 2px 8px; border-radius: 999px;
+}
+
+/* 참고 자료 패널 */
+.ref-box {
+  background: var(--c-tint, #f2f7ff); border: 1.5px solid var(--line);
+  border-radius: 14px; padding: 14px 20px; font-size: .8em;
+}
+.ref-box summary { cursor: pointer; font-weight: 700; color: var(--c-main, #1d5fd6); }
+body.dark .ref-box summary { color: #93c5fd; }
+.ref-content { margin-top: 10px; }
+.ref-content table, .s-main table { width: 100%; border-collapse: collapse; font-size: .86em; }
+.ref-content th, .ref-content td, .s-main th, .s-main td {
+  border: 1.5px solid var(--line); padding: 8px 12px; text-align: left;
+}
+.ref-content th, .s-main thead th { background: var(--c-tint2, #e5efff); }
+
+/* 보기·O/X·연습 묶음 */
+.opt-grid {
+  list-style: none; margin: 4px 0 0; padding: 0;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;
+}
+.opt-grid.single-col { grid-template-columns: 1fr; }
+.opt-item {
+  display: flex; align-items: flex-start; gap: 10px;
+  padding: 12px 16px; border: 2px solid var(--line); border-radius: 12px;
+  background: var(--surface); font-size: .88em; transition: .15s;
+}
+.opt-no { color: var(--c-main, #1d5fd6); font-weight: 800; flex: none; }
+body.dark .opt-no { color: #93c5fd; }
+.slide.show-ans .opt-item.is-correct {
+  border-color: #16a34a; background: #ecfdf5; color: #14532d; font-weight: 700;
+}
+body.dark .slide.show-ans .opt-item.is-correct {
+  background: #14532d; color: #dcfce7; border-color: #4ade80;
+}
+.drill-list {
+  list-style: none; margin: 0; padding: 0;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 24px;
+  font-size: .88em;
+}
+.drill-list li { padding: 8px 10px; border-bottom: 1.5px dashed var(--line); }
+.ox-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; font-size: .88em; }
+.ox-list li { display: flex; justify-content: space-between; gap: 14px; padding: 10px 14px; border: 1.5px solid var(--line); border-radius: 10px; }
+
+/* 단계별 공개 (힌트·풀이 / 정답) */
+.reveal-row { display: flex; flex-wrap: wrap; gap: 10px; padding-top: 6px; border-top: 1.5px dashed var(--line); }
+.rbtn {
+  border: 2px solid var(--line); background: var(--surface); color: var(--text);
+  font: 700 .72em/1 inherit; padding: 12px 20px; border-radius: 12px; cursor: pointer;
+}
+.rbtn.ans-btn { background: var(--c-main, #1d5fd6); color: #fff; border-color: var(--c-main, #1d5fd6); }
+.rbtn.hint-btn { background: var(--c-tint2, #e5efff); color: var(--text); }
+.panel { display: none; border-radius: 14px; padding: 14px 20px; font-size: .82em; }
+.panel.open { display: block; }
+.hint-panel { background: #fffbeb; border: 2px solid #f59e0b; color: #78350f; }
+body.dark .hint-panel { background: #3b2f13; border-color: #fbbf24; color: #fef3c7; }
+.ans-panel { background: #ecfdf5; border: 2px solid #16a34a; color: #14532d; }
+body.dark .ans-panel { background: #133524; border-color: #4ade80; color: #dcfce7; }
+.ans-label { display: inline-block; font-weight: 800; margin-right: 8px; }
+
+/* 하단 네비게이션 */
+.nav {
+  flex: none;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 10px 20px; background: var(--surface); border-top: 2px solid var(--line);
+}
+.nav-btn {
+  border: 2px solid var(--line); background: var(--surface); color: var(--text);
+  font: 700 15px/1 inherit; padding: 11px 20px; border-radius: 11px; cursor: pointer; white-space: nowrap;
+}
+.nav-btn.primary { background: var(--c-main, #1d5fd6); color: #fff; border-color: var(--c-main, #1d5fd6); }
+.nav-btn:disabled { opacity: .4; cursor: default; }
+.dots { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.dot {
+  min-width: 34px; height: 34px; padding: 0 8px;
+  border: 1.5px solid var(--line); background: var(--surface); color: var(--text);
+  border-radius: 9px; font: 700 13.5px/1 inherit; cursor: pointer;
+}
+.dot.cur { background: var(--c-main, #1d5fd6); color: #fff; border-color: var(--c-main, #1d5fd6); }
+
+/* 그림 확대 모달 */
+.zoom-modal {
+  display: none; position: fixed; inset: 0; z-index: 99;
+  background: rgba(15, 23, 42, .82); align-items: center; justify-content: center; padding: 24px;
+}
+.zoom-modal.open { display: flex; }
+.zoom-inner {
+  background: #fff; border-radius: 18px; padding: 24px; max-width: 92vw; max-height: 88vh;
+  overflow: auto; display: flex; flex-direction: column; align-items: center; gap: 12px;
+}
+.zoom-inner svg, .zoom-inner img { width: min(82vw, 900px); height: auto; max-height: 76vh; }
+.zoom-close {
+  border: 0; background: #1e293b; color: #fff; font: 700 14px/1 inherit;
+  padding: 9px 18px; border-radius: 8px; cursor: pointer;
+}
+.kbd-help { font-size: 12px; color: var(--sub); }
+
+@media (max-width: 720px) {
+  .slide { padding: 20px; font-size: calc(18px * var(--scale)); }
+  .opt-grid, .drill-list { grid-template-columns: 1fr; }
+  .top-title { max-width: 60vw; }
+}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="top-left">
+    <span class="badge">{{ ws.subject or "학습지" }}</span>
+    <span class="top-title">{{ ws.title }}</span>
+  </div>
+  <div class="tools">
+    <div class="timer-box" aria-label="수업 타이머">
+      <span class="timer-disp" id="timerDisp">03:00</span>
+      <button class="tmini" type="button" data-sec="60">1분</button>
+      <button class="tmini" type="button" data-sec="180">3분</button>
+      <button class="tmini" type="button" data-sec="300">5분</button>
+      <button class="tmini" type="button" id="timerToggle">시작</button>
+    </div>
+    <button class="tbtn" type="button" id="fontDown" title="글자 작게">A-</button>
+    <button class="tbtn" type="button" id="fontUp" title="글자 크게">A+</button>
+    <button class="tbtn" type="button" id="darkBtn" title="어두운 칠판 모드">🌙 칠판</button>
+    <button class="tbtn" type="button" id="fsBtn" title="전체 화면 (F)">⛶ 전체</button>
+  </div>
+</header>
+
+<main class="stage">
+  {# 0번: 표지 슬라이드 #}
+  <section class="slide cover active" data-slide="0">
+    <div class="cover-meta">{{ ws.subject }}{% if ws.subject and ws.unit %} · {% endif %}{{ ws.unit }}{% if ws.lesson %} · {{ ws.lesson }}{% endif %}</div>
+    <h1>{{ ws.title }}</h1>
+    {% if ws.goals %}
+    <div class="cover-goals">
+      <h3>오늘의 학습 목표</h3>
+      <ul>{% for g in ws.goals %}<li>{{ g|inline }}</li>{% endfor %}</ul>
+    </div>
+    {% endif %}
+    <div class="kbd-help">총 {{ slides|length }}개 화면 · 단축키: ←/→ 이동 · Space 정답 · H 풀이 · F 전체 화면</div>
+    <button class="start-btn" type="button" id="startBtn">수업 시작 ▶</button>
+  </section>
+
+  {% for item in slides %}
+  <section class="slide" data-slide="{{ loop.index }}">
+    <div class="s-head">
+      <div class="q-badge">
+        <span class="q-num-pill">{{ item.badge }}</span>
+        <span>{{ item.label }}</span>
+      </div>
+      <span class="q-type-chip">{{ item.type_label }}</span>
+    </div>
+
+    <div class="s-main">
+      {% if item.refs %}
+      <details class="ref-box"{% if item.open_ref %} open{% endif %}>
+        <summary>📖 함께 볼 자료 ({{ item.refs|length }}개) — 눌러서 펼치기/접기</summary>
+        <div class="ref-content">
+          {% for r in item.refs %}
+            {% if r.title %}<p><strong>{{ r.title|inline }}</strong></p>{% endif %}
+            {% if r.body %}{{ r.body|paras }}{% endif %}
+            {% if r.items %}
+              <ul>{% for it in r.items %}<li>{{ it|inline }}</li>{% endfor %}</ul>
+            {% endif %}
+            {% if r.rows %}
+              <table>
+                <thead><tr>{% for c in r.rows[0] %}<th>{{ c|inline }}</th>{% endfor %}</tr></thead>
+                <tbody>{% for row in r.rows[1:] %}<tr>{% for c in row %}<td>{{ c|inline }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+              </table>
+            {% endif %}
+            {% if r.diagram %}<div class="fig-box" data-zoom="1">{{ r.diagram|svg }}<span class="fig-hint">클릭해 확대</span></div>{% endif %}
+            {% if r.image %}<div class="fig-box" data-zoom="1"><img src="{{ r.image }}" alt="{{ r.body }}"><span class="fig-hint">클릭해 확대</span></div>{% endif %}
+          {% endfor %}
+        </div>
+      </details>
+      {% endif %}
+
+      {% if item.kind == "question" %}
+        <div class="q-body">{{ item.body|paras(True) }}</div>
+        {% if item.figure %}
+        <div class="fig-box" data-zoom="1">{{ item.figure|svg }}<span class="fig-hint">클릭해 확대</span></div>
+        {% endif %}
+
+        {% if item.qtype == "multiple_choice" and item.options %}
+        <ol class="opt-grid{% if item.single_col %} single-col{% endif %}">
+          {% for opt in item.options %}
+          <li class="opt-item{% if loop.index0 == item.correct_idx %} is-correct{% endif %}">
+            <span class="opt-no">{{ CIRCLED[loop.index0] if loop.index0 < 10 else loop.index }}</span>
+            <span>{{ opt|option_text|inline }}</span>
+          </li>
+          {% endfor %}
+        </ol>
+        {% elif item.qtype == "ox" and item.options %}
+        <ul class="ox-list">
+          {% for opt in item.options %}
+          <li><span>({{ loop.index }}) {{ opt|inline }}</span><strong>O · X</strong></li>
+          {% endfor %}
+        </ul>
+        {% elif item.qtype == "drill" and item.options %}
+        <ol class="drill-list">
+          {% for opt in item.options %}
+          <li><strong>({{ loop.index }})</strong> {{ opt|blanks }}</li>
+          {% endfor %}
+        </ol>
+        {% elif item.qtype == "cornell" and item.options %}
+        <table>
+          <thead><tr><th style="width:28%">핵심어</th><th>정리</th></tr></thead>
+          <tbody>
+          {% for opt in item.options %}{% set term, desc = concept_item(opt) %}
+          <tr><th>{{ term|inline }}</th><td>{{ desc|blanks }}</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+        {% endif %}
+
+      {% else %}
+        {# 개념·읽기·활동 독립 슬라이드 #}
+        {% if item.body %}<div class="q-body">{{ item.body|paras }}</div>{% endif %}
+        {% if item.options %}
+        <ul>{% for it in item.options %}<li>{{ it|inline }}</li>{% endfor %}</ul>
+        {% endif %}
+        {% if item.rows %}
+        <table>
+          <thead><tr>{% for c in item.rows[0] %}<th>{{ c|inline }}</th>{% endfor %}</tr></thead>
+          <tbody>{% for row in item.rows[1:] %}<tr>{% for c in row %}<td>{{ c|inline }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+        </table>
+        {% endif %}
+        {% if item.figure %}<div class="fig-box" data-zoom="1">{{ item.figure|svg }}<span class="fig-hint">클릭해 확대</span></div>{% endif %}
+        {% if item.image %}<div class="fig-box" data-zoom="1"><img src="{{ item.image }}" alt="{{ item.body }}"><span class="fig-hint">클릭해 확대</span></div>{% endif %}
+      {% endif %}
+    </div>
+
+    {% if item.kind == "question" %}
+    <div>
+      <div class="reveal-row">
+        {% if item.solution %}
+        <button class="rbtn hint-btn" type="button" data-action="hint">💡 풀이·힌트 보기 (H)</button>
+        {% endif %}
+        <button class="rbtn ans-btn" type="button" data-action="answer">✅ 정답 보기 (Space)</button>
+      </div>
+      {% if item.solution %}
+      <div class="panel hint-panel" data-panel="hint" style="margin-top:12px">
+        <span class="ans-label">💡 풀이</span> {{ item.solution|inline }}
+      </div>
+      {% endif %}
+      <div class="panel ans-panel" data-panel="answer" style="margin-top:12px">
+        <span class="ans-label">✅ 정답</span> {{ item.answer|inline }}
+      </div>
+    </div>
+    {% endif %}
+  </section>
+  {% endfor %}
+</main>
+
+<footer class="nav">
+  <button class="nav-btn" type="button" id="prevBtn">◀ 이전</button>
+  <div class="dots" id="dots">
+    <button class="dot cur" type="button" data-go="0">표지</button>
+    {% for item in slides %}
+    <button class="dot" type="button" data-go="{{ loop.index }}">{{ item.short }}</button>
+    {% endfor %}
+  </div>
+  <button class="nav-btn primary" type="button" id="nextBtn">다음 ▶</button>
+</footer>
+
+<div class="zoom-modal" id="zoomModal" role="dialog" aria-label="그림 확대 보기">
+  <div class="zoom-inner">
+    <div id="zoomSlot"></div>
+    <button class="zoom-close" type="button" id="zoomClose">닫기 (Esc)</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  var slides = Array.prototype.slice.call(document.querySelectorAll(".slide"));
+  var dots = Array.prototype.slice.call(document.querySelectorAll(".dot"));
+  var cur = 0, scale = 1;
+  var prevBtn = document.getElementById("prevBtn");
+  var nextBtn = document.getElementById("nextBtn");
+
+  function show(n) {
+    cur = Math.max(0, Math.min(slides.length - 1, n));
+    slides.forEach(function (s, i) { s.classList.toggle("active", i === cur); });
+    dots.forEach(function (d, i) { d.classList.toggle("cur", i === cur); });
+    prevBtn.disabled = cur === 0;
+    nextBtn.disabled = cur === slides.length - 1;
+  }
+  function togglePanel(kind) {
+    var s = slides[cur];
+    if (!s) return;
+    var p = s.querySelector('[data-panel="' + kind + '"]');
+    if (!p) return;
+    var open = p.classList.toggle("open");
+    if (kind === "answer") s.classList.toggle("show-ans", open);
+  }
+
+  prevBtn.addEventListener("click", function () { show(cur - 1); });
+  nextBtn.addEventListener("click", function () { show(cur + 1); });
+  document.getElementById("startBtn").addEventListener("click", function () { show(1); });
+  dots.forEach(function (d) { d.addEventListener("click", function () { show(parseInt(d.dataset.go, 10)); }); });
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("[data-action]");
+    if (b) { togglePanel(b.dataset.action); return; }
+    var z = e.target.closest("[data-zoom]");
+    if (z) {
+      var slot = document.getElementById("zoomSlot");
+      slot.innerHTML = "";
+      var media = z.querySelector("svg, img");
+      if (media) slot.appendChild(media.cloneNode(true));
+      document.getElementById("zoomModal").classList.add("open");
+    }
+  });
+  document.getElementById("zoomClose").addEventListener("click", function () {
+    document.getElementById("zoomModal").classList.remove("open");
+  });
+  document.getElementById("zoomModal").addEventListener("click", function (e) {
+    if (e.target.id === "zoomModal") e.target.classList.remove("open");
+  });
+
+  // 글자 크기 · 칠판 테마 · 전체 화면
+  function setScale(v) {
+    scale = Math.max(0.75, Math.min(1.5, v));
+    document.documentElement.style.setProperty("--scale", scale.toFixed(2));
+  }
+  document.getElementById("fontDown").addEventListener("click", function () { setScale(scale - 0.1); });
+  document.getElementById("fontUp").addEventListener("click", function () { setScale(scale + 0.1); });
+  var darkBtn = document.getElementById("darkBtn");
+  darkBtn.addEventListener("click", function () {
+    var on = document.body.classList.toggle("dark");
+    darkBtn.classList.toggle("on", on);
+  });
+  document.getElementById("fsBtn").addEventListener("click", function () {
+    if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+      document.documentElement.requestFullscreen();
+    } else if (document.exitFullscreen) {
+      document.exitFullscreen();
+    }
+  });
+
+  // 수업 타이머
+  var rem = 180, tick = null;
+  var disp = document.getElementById("timerDisp");
+  var tToggle = document.getElementById("timerToggle");
+  function drawTimer() {
+    var m = Math.floor(rem / 60), s = rem % 60;
+    disp.textContent = (m < 10 ? "0" : "") + m + ":" + (s < 10 ? "0" : "") + s;
+    disp.classList.toggle("done", rem === 0);
+  }
+  function stopTimer() {
+    if (tick) { clearInterval(tick); tick = null; }
+    tToggle.textContent = "시작";
+  }
+  tToggle.addEventListener("click", function () {
+    if (tick) { stopTimer(); return; }
+    if (rem === 0) rem = 180;
+    tToggle.textContent = "정지";
+    tick = setInterval(function () {
+      if (rem > 0) { rem--; drawTimer(); } else { stopTimer(); }
+    }, 1000);
+  });
+  Array.prototype.forEach.call(document.querySelectorAll("[data-sec]"), function (b) {
+    b.addEventListener("click", function () { stopTimer(); rem = parseInt(b.dataset.sec, 10); drawTimer(); });
+  });
+
+  // 키보드 단축키
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") { document.getElementById("zoomModal").classList.remove("open"); return; }
+    if (e.key === "ArrowRight" || e.key === "PageDown") { e.preventDefault(); show(cur + 1); }
+    else if (e.key === "ArrowLeft" || e.key === "PageUp") { e.preventDefault(); show(cur - 1); }
+    else if (e.key === " " || e.key === "Enter") {
+      if (document.activeElement && document.activeElement.tagName === "BUTTON") return;
+      e.preventDefault();
+      if (cur === 0) show(1); else togglePanel("answer");
+    }
+    else if (e.key === "h" || e.key === "H") { togglePanel("hint"); }
+    else if (e.key === "f" || e.key === "F") { document.getElementById("fsBtn").click(); }
+  });
+  show(0);
+})();
+</script>
+</body>
+</html>

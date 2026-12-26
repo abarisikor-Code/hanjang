@@ -42,7 +42,7 @@ def _fresh_worksheet_modules() -> None:
 
 _fresh_worksheet_modules()
 
-from worksheet_maker import arithmetic, curriculum, diagnostics, diagrams, docform, extract, forms, hwpx, images, illustration, inspect_ws, kinds, llm, progress_card, recovery, scenery, verify
+from worksheet_maker import arithmetic, classroom, curriculum, diagnostics, diagrams, docform, extract, forms, hwpx, images, illustration, inspect_ws, kinds, llm, progress_card, recovery, scenery, subjects as subject_engine, verify
 from worksheet_maker.render import LEVELS, PER_PAGE, grade_level, level_key, render
 from worksheet_maker.saved import LoadError, unpack
 from worksheet_maker.schema import BLOCK_TYPES, IMAGE_SIZES, QUESTION_TYPES, Block, Worksheet
@@ -2245,8 +2245,17 @@ def _switch_math(label):
 
 
 def _make_math(settings):
+    subj = settings.get("subject", "수학")
     try:
-        sheets = arithmetic.make(**settings)
+        if subj == "수학":
+            arith_args = {k: v for k, v in settings.items() if k != "subject"}
+            sheets = arithmetic.make(**arith_args)
+        else:
+            sheets = subject_engine.make(
+                subject=subj, grade=settings["grade"], topic=settings["topic"],
+                count=settings["count"], difficulty=settings.get("difficulty", "보통"),
+                mode=settings.get("mode", subject_engine.MODES[0]),
+            )
     except ValueError as exc:
         st.error(str(exc))
         return
@@ -2256,48 +2265,82 @@ def _make_math(settings):
 
 
 def page_math():
-    st.markdown("## 🧮 수학 바로 만들기")
-    st.caption("AI 키가 필요 없어요. 숫자와 정답을 한장에서 계산해요. 학년 안에서도 이미 배운 단원을 골라 주세요.")
+    st.markdown("## ⚡ 과목별 바로 만들기")
+    st.caption("AI 키가 필요 없어요. 수학·국어·영어·사회·과학 문제와 그림·정답을 한장이 바로 만들어요. 이미 배운 단원을 골라 주세요.")
     prev = ss.get("math_settings", {})
+    all_subjects = ("수학", *subject_engine.SUBJECTS)
     with st.container(border=True):
-        a, b = st.columns([1, 2])
-        grade = a.selectbox("학년", range(1, 7), index=prev.get("grade", 3)-1, format_func=lambda g: f"{g}학년")
-        topics = arithmetic.TOPICS[grade]
-        topic = b.selectbox("배울 내용", topics, index=topics.index(prev["topic"]) if prev.get("topic") in topics else 0,
-                            key=f"arith_topic_{grade}")
-        formats = arithmetic.FORMATS
-        problem_format = st.radio("문제 형식", formats, horizontal=True,
-                                  index=formats.index(prev.get("problem_format", formats[0])))
-        if problem_format == formats[1]:
-            st.caption("그림이나 대화를 읽고 생활 속 문제를 풀어요. 정답지에 풀이도 실려요.")
-        mode = st.radio("만들 학습지", arithmetic.MODES, horizontal=True,
-                        index=arithmetic.MODES.index(prev.get("mode", arithmetic.MODES[0])))
-        count = st.number_input("한 장에 몇 문제씩 만들까요?", 1, 30, value=prev.get("count", 10))
-        difficulty = "보통"
-        if mode != arithmetic.MODES[1]:
-            difficulty = st.radio("난이도", arithmetic.LEVELS, horizontal=True,
-                                  index=arithmetic.LEVELS.index(prev.get("difficulty", "보통")))
-        choices = arithmetic.options(grade, topic)
-        condition = None
-        if topic == arithmetic.DIV:
-            condition = st.radio("나머지", choices, horizontal=True, index=int(prev.get("condition") == choices[1]))
-        elif grade == 1:
-            st.caption("받아올림·받아내림 없는 덧셈과 뺄셈만 나와요.")
-        elif choices and mode != arithmetic.MODES[1]:
-            name = "받아올림" if topic == arithmetic.ADD else "받아내림"
-            opts = [None, *choices]
-            condition = st.radio(name, opts, horizontal=True, format_func=lambda n: "난이도에 맞게" if n is None else f"{n}번",
-                                 index=opts.index(prev.get("condition")) if prev.get("condition") in opts else 0)
-            if condition is not None:
-                st.caption("직접 고른 횟수를 난이도보다 먼저 적용해요.")
-        if ss.get("form"):
-            st.caption("현재 선택한 내 양식을 그대로 사용해요. 완성 화면의 디자인 탭에서 바꿀 수 있어요.")
-        if ss.ws["blocks"]:
-            st.caption("새로 만들면 이전 학습지와 임시본이 바뀌어요. 필요한 파일은 먼저 받아 두세요.")
-        if st.button("🧮 문제와 정답 만들기", type="primary", width="stretch"):
-            ss.math_settings = dict(grade=grade, topic=topic, count=count, difficulty=difficulty,
-                                    mode=mode, condition=condition, problem_format=problem_format)
-            _make_math(ss.math_settings)
+        subj = st.radio("과목", all_subjects, horizontal=True,
+                        index=all_subjects.index(prev.get("subject", "수학")) if prev.get("subject") in all_subjects else 0,
+                        key="quick_subject")
+        if subj == "수학":
+            a, b = st.columns([1, 2])
+            grade = a.selectbox("학년", range(1, 7), index=prev.get("grade", 3)-1, format_func=lambda g: f"{g}학년")
+            topics = arithmetic.TOPICS[grade]
+            topic = b.selectbox("배울 내용", topics, index=topics.index(prev["topic"]) if prev.get("topic") in topics else 0,
+                                key=f"arith_topic_{grade}")
+            formats = arithmetic.FORMATS
+            problem_format = st.radio("문제 형식", formats, horizontal=True,
+                                      index=formats.index(prev.get("problem_format", formats[0])))
+            if problem_format == formats[1]:
+                st.caption("그림이나 대화를 읽고 생활 속 문제를 풀어요. 정답지에 풀이도 실려요.")
+            mode = st.radio("만들 학습지", arithmetic.MODES, horizontal=True,
+                            index=arithmetic.MODES.index(prev.get("mode", arithmetic.MODES[0])))
+            count = st.number_input("한 장에 몇 문제씩 만들까요?", 1, 30, value=prev.get("count", 10))
+            difficulty = "보통"
+            if mode != arithmetic.MODES[1]:
+                difficulty = st.radio("난이도", arithmetic.LEVELS, horizontal=True,
+                                      index=arithmetic.LEVELS.index(prev.get("difficulty", "보통")))
+            choices = arithmetic.options(grade, topic)
+            condition = None
+            if topic == arithmetic.DIV:
+                condition = st.radio("나머지", choices, horizontal=True, index=int(prev.get("condition") == choices[1]))
+            elif grade == 1:
+                st.caption("받아올림·받아내림 없는 덧셈과 뺄셈만 나와요.")
+            elif choices and mode != arithmetic.MODES[1]:
+                name = "받아올림" if topic == arithmetic.ADD else "받아내림"
+                opts = [None, *choices]
+                condition = st.radio(name, opts, horizontal=True, format_func=lambda n: "난이도에 맞게" if n is None else f"{n}번",
+                                     index=opts.index(prev.get("condition")) if prev.get("condition") in opts else 0)
+                if condition is not None:
+                    st.caption("직접 고른 횟수를 난이도보다 먼저 적용해요.")
+            if ss.get("form"):
+                st.caption("현재 선택한 내 양식을 그대로 사용해요. 완성 화면의 디자인 탭에서 바꿀 수 있어요.")
+            if ss.ws["blocks"]:
+                st.caption("새로 만들면 이전 학습지와 임시본이 바뀌어요. 필요한 파일은 먼저 받아 두세요.")
+            if st.button("🧮 문제와 정답 만들기", type="primary", width="stretch"):
+                ss.math_settings = dict(subject="수학", grade=grade, topic=topic, count=count, difficulty=difficulty,
+                                        mode=mode, condition=condition, problem_format=problem_format)
+                _make_math(ss.math_settings)
+        else:
+            a, b = st.columns([1, 2])
+            grades = subject_engine.GRADES[subj]
+            prev_g = prev.get("grade") if prev.get("grade") in grades else grades[0]
+            grade = a.selectbox("학년", grades, index=grades.index(prev_g), format_func=lambda g: f"{g}학년",
+                                key=f"subj_grade_{subj}")
+            topics = subject_engine.TOPICS[subj][grade]
+            topic = b.selectbox("배울 내용", topics, index=topics.index(prev["topic"]) if prev.get("topic") in topics else 0,
+                                key=f"subj_topic_{subj}_{grade}")
+            mode = st.radio("만들 학습지", subject_engine.MODES, horizontal=True,
+                            index=subject_engine.MODES.index(prev.get("mode", subject_engine.MODES[0])),
+                            key=f"subj_mode_{subj}")
+            cap = subject_engine.max_count(subj, grade, topic)
+            default_n = min(prev.get("count", 6), cap)
+            count = st.number_input(f"한 장에 몇 문제씩 만들까요? (최대 {cap}문제)", 1, cap, value=default_n,
+                                    key=f"subj_cnt_{subj}_{grade}_{topic}")
+            difficulty = "보통"
+            if mode != subject_engine.MODES[1]:
+                difficulty = st.radio("난이도", subject_engine.LEVELS, horizontal=True,
+                                      index=subject_engine.LEVELS.index(prev.get("difficulty", "보통")),
+                                      key=f"subj_diff_{subj}")
+            if ss.get("form"):
+                st.caption("현재 선택한 내 양식을 그대로 사용해요. 완성 화면의 디자인 탭에서 바꿀 수 있어요.")
+            if ss.ws["blocks"]:
+                st.caption("새로 만들면 이전 학습지와 임시본이 바뀌어요. 필요한 파일은 먼저 받아 두세요.")
+            if st.button(f"⚡ {subj} 문제와 정답 만들기", type="primary", width="stretch"):
+                ss.math_settings = dict(subject=subj, grade=grade, topic=topic, count=int(count),
+                                        difficulty=difficulty, mode=mode)
+                _make_math(ss.math_settings)
     st.button("처음으로", on_click=go, args=("home",))
 
 
@@ -2314,9 +2357,9 @@ def math_panel():
 def page_home() -> None:
     st.markdown("# 📝 한장")
     tab_copy()
-    st.button("🧮 수학 바로 만들기 · AI 키 없이", key="home_math", type="primary", width="stretch",
+    st.button("⚡ 과목별 바로 만들기 · AI 키 없이 (수·국·영·사·과)", key="home_math", type="primary", width="stretch",
               on_click=go, args=("math",))
-    st.caption("1~6학년 계산식과 그림 문장제 · 난이도별 세 장 · A형과 B형 평가지")
+    st.caption("1~6학년 수학(계산식·그림 문장제) · 국어 · 영어 · 사회 · 과학 · 난이도별 세 장 · A·B형 평가지")
     st.markdown("#### AI로 학습지 만들기")
     if not api_key:
         with st.container(border=True):
@@ -3024,14 +3067,22 @@ def quality_panel(ws: Worksheet) -> None:
                 if st.button(btn_label, key=f"qa_math_replace_{ss.rev}", type="primary" if default_pick else "secondary",
                              disabled=not picked_indices, width="stretch"):
                     sheets, settings, active = ss.math_set
+                    subj = settings.get("subject", "수학")
                     try:
-                        new_ws = arithmetic.replace_blocks(
-                            ws, picked_indices,
-                            grade=settings["grade"], topic=settings["topic"],
-                            difficulty=settings.get("difficulty", "보통"), mode=settings.get("mode", arithmetic.MODES[0]),
-                            condition=settings.get("condition"), problem_format=settings.get("problem_format", arithmetic.FORMATS[0]),
-                            active_label=active,
-                        )
+                        if subj == "수학":
+                            new_ws = arithmetic.replace_blocks(
+                                ws, picked_indices,
+                                grade=settings["grade"], topic=settings["topic"],
+                                difficulty=settings.get("difficulty", "보통"), mode=settings.get("mode", arithmetic.MODES[0]),
+                                condition=settings.get("condition"), problem_format=settings.get("problem_format", arithmetic.FORMATS[0]),
+                                active_label=active,
+                            )
+                        else:
+                            new_ws = subject_engine.replace_blocks(
+                                ws, picked_indices,
+                                subject=subj, grade=settings["grade"], topic=settings["topic"],
+                                difficulty=settings.get("difficulty", "보통"), active_label=active,
+                            )
                     except ValueError as exc:
                         st.error(str(exc))
                     else:
@@ -3068,11 +3119,33 @@ def quality_panel(ws: Worksheet) -> None:
                         st.rerun()
 
 
+def board_view(ws: Worksheet) -> None:
+    """전자칠판 수업 모드: 완성 화면 안에서 바로 크게 띄워 수업하거나 오프라인 파일로 받는다."""
+    th = current_theme()
+    board_html = classroom.render_board(ws, theme=th, level=level)
+    guide_html = classroom.render_teacher_guide(ws, theme=th, level=level, footer=footer)
+    filename = re.sub(r'[\\/:*?"<>|\s]+', "_", ws.title).strip("_") or "worksheet"
+    c1, c2, c3 = st.columns([1.2, 1.4, 1.4])
+    if c1.button("← 학습지 편집으로", key="board_back", width="stretch"):
+        ss.result_view = "edit"
+        st.rerun()
+    c2.download_button("📥 전자칠판 HTML 받기 (오프라인용)", board_html, file_name=f"{filename}_전자칠판.html",
+                       mime="text/html", type="primary", width="stretch",
+                       help="교실 전자칠판·컴퓨터에서 인터넷 없이 더블클릭해 바로 열 수 있어요.")
+    c3.download_button("📋 교사용 지도안·정답지 받기", guide_html, file_name=f"{filename}_교사용가이드.html",
+                       mime="text/html", width="stretch")
+    st.caption("단축키: ←/→ 문제 이동 · Space 정답 보기 · H 풀이 보기 · F 전체 화면 · 그림을 누르면 크게 확대돼요.")
+    st.iframe(board_html, height=760)
+
+
 def page_result() -> None:
     _repair_blocks()
     ws = current_worksheet()
     if ss.get("result_view") == "illustration":
         handoff_panel(ws)
+        return
+    if ss.get("result_view") == "board":
+        board_view(ws)
         return
     html = render(ws, level=level, footer=footer, theme=current_theme(), show_answers=show_answers, form=current_form(),
                   per_page=_per_page(), decoration=current_decoration())
@@ -3099,16 +3172,42 @@ def page_result() -> None:
     filename = re.sub(r'[\\/:*?"<>|\s]+', "_", ws.title).strip("_") or "worksheet"
     if ss.get("math_set"):
         math_panel()
-    a1, a2 = st.columns(2)
+    th = current_theme()
+    a1, a2, a3 = st.columns([1.2, 1.1, 0.9])
     a1.download_button("💾 인쇄·저장용 파일 받기", html, file_name=f"{filename}.html", mime="text/html", type="primary", width="stretch",
                        help="저장한 파일을 크롬·엣지로 열어 인쇄하세요. 한장에서 다시 열어 고칠 수도 있어요.")
-    with a2.popover("🔄 다시 만들기", width="stretch"):
+    with a2.popover("🖥️ 전자칠판·수업 패키지", width="stretch"):
+        st.caption("수업 준비 자료를 AI 키 없이 바로 만들어요.")
+        if st.button("🖥️ 전자칠판 화면 여기서 열기", key="open_board_view", type="primary", width="stretch"):
+            ss.result_view = "board"
+            st.rerun()
+        board_html = classroom.render_board(ws, theme=th, level=level)
+        st.download_button("📥 전자칠판 HTML 받기", board_html, file_name=f"{filename}_전자칠판.html",
+                           mime="text/html", width="stretch",
+                           help="인터넷 없이 전자칠판에서 더블클릭해 한 문제씩 크게 띄워요.")
+        guide_html = classroom.render_teacher_guide(ws, theme=th, level=level, footer=footer)
+        st.download_button("📋 교사용 지도안·정답지 받기", guide_html, file_name=f"{filename}_교사용가이드.html",
+                           mime="text/html", width="stretch",
+                           help="문항별 정답·풀이·수업 발문과 지도 팁이 들어 있어요.")
+        ticket_html = classroom.render_exit_ticket(ws, theme=th, level=level, footer=footer, show_answers=show_answers)
+        st.download_button("🎯 수업 마무리 3문제 받기", ticket_html, file_name=f"{filename}_마무리3문제.html",
+                           mime="text/html", width="stretch",
+                           help="핵심 3문항만 추린 A4 1쪽 형성평가예요.")
+        if ss.get("math_set") and len(ss.math_set[0]) > 1:
+            sheets, _, active = ss.math_set
+            merged = {**sheets, active: ws}
+            bundle_html = classroom.render_bundle(merged, theme=th, level=level, footer=footer, show_answers=show_answers)
+            st.download_button(f"🖨️ 세트 전체({len(merged)}장) 한 번에 인쇄", bundle_html,
+                               file_name=f"{filename}_전체묶음.html", mime="text/html", width="stretch",
+                               help="쉬움·보통·어려움 또는 A·B형을 한 파일로 합쳐 한 번에 인쇄해요.")
+    with a3.popover("🔄 다시 만들기", width="stretch"):
         req = ss.get("last_req")
         if ss.get("math_set"):
+            subj = ss.math_set[1].get("subject", "수학")
             st.caption("모든 장의 문제가 바뀌어요. 고친 내용은 먼저 파일로 받아 두세요.")
-            if st.button("같은 조건으로 숫자 바꾸기", width="stretch"):
+            if st.button("같은 조건으로 숫자 바꾸기" if subj == "수학" else "같은 조건으로 새 문제 바꾸기", width="stretch"):
                 _make_math(ss.math_set[1])
-            st.button("수학 설정 바꾸기", on_click=go, args=("math",), width="stretch")
+            st.button("수학 설정 바꾸기" if subj == "수학" else "바로 만들기 설정 바꾸기", on_click=go, args=("math",), width="stretch")
         elif req:
             st.caption("새 문제를 만들면 지금 학습지를 대신해요. 고친 내용을 남기려면 먼저 파일을 저장하세요.")
             if not api_key:
