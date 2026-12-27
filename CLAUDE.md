@@ -28,6 +28,8 @@
 - `worksheet_maker/weekly_pack.py` — AI 키 없이 월~금 5일치 공부 꾸러미 + 도장판 표지 + 학부모 보관용 통합 정답지 단일 HTML 생성기
 - `worksheet_maker/playpack.py` — AI 키 없이 주말용 A4 가로 주사위 보드게임판·A4 세로 16장 짝맞추기 카드(+2쪽 부모님용 정답표) 생성기
 - `worksheet_maker/clinic.py` — 틀린 문제 번호 기반 오프라인 오답 클리닉 1장 생성기 (AI 학습지는 `llm.generate_clinic`, 사진 기반 변형은 `llm.generate_twin_problems`)
+- `worksheet_maker/daily_mix.py` — 첫 화면 '오늘 10분 추천 1장' 원클릭 다과목 종합 학습지 생성기 (AI 키 불필요)
+- `worksheet_maker/vault.py` — 로그인 없이 브라우저 `localStorage`에 최근 학습지(최대 12장)와 주간 공부 도장판을 보관하는 컴포넌트 (`hanjang_vault`)
 - `worksheet_maker/extract.py` — PDF·이미지는 첨부로, DOCX/HWPX/TXT는 텍스트로 준비
 - `worksheet_maker/images.py` — 올린 그림을 긴 변 1600px 이하로 줄여 data URI로 만든다. `Block.image`는
   `data:image/(png|jpeg|webp|gif);base64,…`만 통과시킨다(외부 주소·SVG 차단). AI 응답 스키마에는 image·size가 없다.

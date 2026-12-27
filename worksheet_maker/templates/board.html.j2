@@ -390,6 +390,10 @@ body.dark .ans-panel { background: #133524; border-color: #4ade80; color: #dcfce
     {% if item.kind == "question" %}
     <div>
       <div class="reveal-row">
+        {% if item.speech %}
+        <button class="rbtn tts-btn" type="button" data-speak="{{ item.speech }}" data-rate="1.0">🔊 읽어 주기</button>
+        <button class="rbtn tts-btn" type="button" data-speak="{{ item.speech }}" data-rate="0.75">🐢 천천히</button>
+        {% endif %}
         {% if item.hint %}
         <button class="rbtn hint-btn" type="button" data-action="hint">💡 힌트 보기 (H)</button>
         {% endif %}
@@ -459,6 +463,23 @@ body.dark .ans-panel { background: #133524; border-color: #4ade80; color: #dcfce
   document.getElementById("startBtn").addEventListener("click", function () { show(1); });
   dots.forEach(function (d) { d.addEventListener("click", function () { show(parseInt(d.dataset.go, 10)); }); });
   document.addEventListener("click", function (e) {
+    var sp = e.target.closest("[data-speak]");
+    if (sp && "speechSynthesis" in window) {
+      try {
+        window.speechSynthesis.cancel();
+        var txt = sp.dataset.speak || "";
+        var rate = parseFloat(sp.dataset.rate) || 1.0;
+        var segs = txt.split(/(?<=[.!?])\s+/).filter(Boolean);
+        (segs.length > 1 ? segs : [txt]).forEach(function (ch) {
+          var u = new SpeechSynthesisUtterance(ch);
+          var ce = (ch.match(/[A-Za-z]/g) || []).length, ck = (ch.match(/[가-힣]/g) || []).length;
+          u.lang = (ce >= 3 && ce > ck) ? "en-US" : "ko-KR";
+          u.rate = rate;
+          window.speechSynthesis.speak(u);
+        });
+      } catch (_) {}
+      return;
+    }
     var b = e.target.closest("[data-action]");
     if (b) { togglePanel(b.dataset.action); return; }
     var z = e.target.closest("[data-zoom]");

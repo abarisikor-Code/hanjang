@@ -161,6 +161,7 @@ def render_board(ws: Worksheet, *, theme: Theme | None = None, level: str = "ele
             body = b.body or b.title or ("다음 설명이 맞으면 O, 틀리면 X를 고르세요." if b.type == "ox" else "다음 문제를 풀어 보세요.")
             opts = list(b.items)
             longest = max((len(o) for o in opts), default=0)
+            from .interactive import speech_text as _speech_text
             slides.append({
                 "kind": "question",
                 "badge": str(q_num),
@@ -175,6 +176,7 @@ def render_board(ws: Worksheet, *, theme: Theme | None = None, level: str = "ele
                 "correct_idx": _correct_choice_index(b),
                 "answer": _display_answer(b),
                 "hint": _hint(b),
+                "speech": _speech_text(b, ws.subject),
                 "solution": b.solution.strip(),
                 "refs": list(pending_refs),
                 "open_ref": any(r.type in ("table", "diagram", "image") for r in pending_refs),

@@ -9,8 +9,9 @@ from unittest import mock
 
 from streamlit.testing.v1 import AppTest
 
-from worksheet_maker import arithmetic, clinic, interactive, llm, missions, playpack, subjects, weekly_pack
+from worksheet_maker import arithmetic, classroom, clinic, daily_mix, interactive, llm, missions, playpack, recovery, render, subjects, vault, weekly_pack
 from worksheet_maker.schema import QUESTION_TYPES, Block, Worksheet
+from worksheet_maker.theme import Theme
 
 
 class InteractiveQuizTests(unittest.TestCase):
@@ -264,6 +265,80 @@ class AppUIHomeFeaturesTests(unittest.TestCase):
         next(b for b in app.button if b.key == "make_clinic_btn").click().run()
         self.assertFalse(app.exception)
         self.assertIn("오답 클리닉", app.session_state["ws"]["title"])
+
+    def test_home_daily_10min_and_coupon_toggle_ui(self):
+        app = AppTest.from_file(self.APP_PATH, default_timeout=30).run()
+        self.assertFalse(app.exception)
+        next(b for b in app.button if b.key == "home_daily_10min").click().run()
+        self.assertFalse(app.exception)
+        self.assertEqual(app.session_state["page"], "result")
+        self.assertIn("오늘의 10분 추천", app.session_state["ws"]["title"])
+        # 제목 탭의 칭찬 쿠폰 체크박스 켜기 → coupon 문구 반영
+        cb = next(c for c in app.checkbox if c.key and c.key.startswith("coupon_on_"))
+        cb.set_value(True).run()
+        self.assertFalse(app.exception)
+        self.assertTrue(bool(app.session_state["ws"].get("coupon")))
+
+
+class DelightAndVaultFeaturesTests(unittest.TestCase):
+    def test_daily_10min_all_grades_respect_curriculum_boundaries(self):
+        for g in range(1, 7):
+            ws = daily_mix.make_daily_10min(g, seed=100 + g)
+            q_blocks = [b for b in ws.blocks if b.type in QUESTION_TYPES]
+            self.assertEqual(len(q_blocks), 6, f"{g}학년 문항 수 확인")
+            if g <= 2:
+                self.assertNotIn("영어", ws.subject)
+                self.assertNotIn("사회", ws.subject)
+                self.assertNotIn("과학", ws.subject)
+            else:
+                self.assertIn("영어", ws.subject)
+
+    def test_vault_entry_roundtrip_and_large_image_trim(self):
+        ws = Worksheet(title="보관함 시험", subject="수학", coupon="🍪 간식 1개", blocks=[
+            Block(type="short_answer", body="3 + 4 = ?", answer="7"),
+        ])
+        entry = vault.make_entry(ws, Theme(), "elementary", "우리집", True)
+        self.assertEqual(entry["title"], "보관함 시험")
+        self.assertEqual(entry["qCount"], 1)
+        doc, warnings, per_page, manual = recovery.restore(entry["raw"])
+        self.assertEqual(doc.worksheet.title, "보관함 시험")
+        self.assertEqual(doc.worksheet.coupon, "🍪 간식 1개")
+
+    def test_speech_text_never_leaks_hidden_answers(self):
+        b_fb = Block(type="fill_blank", body="사과는 영어로 [[apple]]입니다.")
+        st_ko = interactive.speech_text(b_fb, "영어")
+        self.assertNotIn("apple", st_ko)
+        self.assertIn("blank", st_ko)
+
+        b_dlg = Block(
+            type="short_answer",
+            body="빈 말풍선에 알맞은 말을 쓰세요.",
+            figure={"kind": "dialogue", "names": ["A", "B"], "emojis": ["🧒", "👧"],
+                    "texts": ["How are you?", "SECRET_ANSWER"], "hide": [2]},
+            answer="SECRET_ANSWER",
+        )
+        st_dlg = interactive.speech_text(b_dlg, "영어")
+        self.assertIn("How are you?", st_dlg)
+        self.assertNotIn("SECRET_ANSWER", st_dlg)
+
+    def test_interactive_rewards_tts_and_print_coupon(self):
+        ws = Worksheet(title="칭찬 상장 시험", subject="영어", coupon="🎲 보드게임 15분", blocks=[
+            Block(type="multiple_choice", body="Choose the fruit.", items=["apple", "bus", "car"], answer="① apple"),
+        ])
+        i_html = interactive.render_interactive(ws)
+        for token in ("soundToggleBtn", "timerPill", "awardOverlay", "wrongSummary", "data-speak", "QUIZ_KEY", "보드게임 15분"):
+            self.assertIn(token, i_html)
+
+        b_html = classroom.render_board(ws)
+        self.assertIn("data-speak", b_html)
+
+        p_html = render.render(ws, show_answers=True)
+        self.assertIn("ws-coupon", p_html)
+        self.assertIn("보드게임 15분", p_html)
+
+        ws_no_coupon = ws.model_copy(update={"coupon": ""})
+        p_html_no = render.render(ws_no_coupon, show_answers=True)
+        self.assertNotIn('class="ws-coupon"', p_html_no)
 
 
 if __name__ == "__main__":

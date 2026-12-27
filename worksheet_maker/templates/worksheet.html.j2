@@ -100,6 +100,16 @@ html, body { background: #fff; overflow: hidden; }
 <div class="ws-body">
 {% include "blocks.html.j2" %}
 <p class="ws-cheer" aria-hidden="true">끝까지 풀어 낸 나, 정말 멋져요! 🌟</p>
+{% if ws.coupon %}
+<aside class="ws-coupon" aria-label="칭찬 쿠폰">
+  <div class="ws-coupon-cut">✂️ 다 풀고 채점까지 마치면 점선을 따라 오려 부모님께 내세요!</div>
+  <div class="ws-coupon-body">
+    <span class="ws-coupon-badge">🎟️ 칭찬 쿠폰</span>
+    <span class="ws-coupon-text">{{ ws.coupon }}</span>
+    <span class="ws-coupon-sign">부모님 확인 (인)</span>
+  </div>
+</aside>
+{% endif %}
 </div>
 
 </main>

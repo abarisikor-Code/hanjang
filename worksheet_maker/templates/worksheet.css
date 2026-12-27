@@ -224,6 +224,22 @@ tr { break-inside: avoid; }
 /* 작은 꾸미기 (A 칭찬 도장 자리 · B 별점 스스로 점검 · C 응원 한마디): 새 꾸밈(modern·classroom·stripe)에서만 보인다 */
 .ws-stamp { display: none; }
 .ws-cheer { display: none; column-span: all; }
+.ws-coupon {
+  column-span: all; break-inside: avoid; margin: calc(5.5mm * var(--gap)) 0 0;
+  border: 1.3pt dashed var(--c-main, #1d5fd6); border-radius: 3.5mm;
+  background: var(--c-tint, #f2f7ff); padding: 2.8mm 4mm;
+}
+.ws-coupon-cut { font-size: .78em; color: var(--c-muted, #4b5d7a); margin-bottom: 1.5mm; }
+.ws-coupon-body { display: flex; align-items: center; gap: 3mm; flex-wrap: wrap; }
+.ws-coupon-badge {
+  background: var(--c-main, #1d5fd6); color: #fff; font-weight: 700; font-size: .82em;
+  padding: .8mm 2.8mm; border-radius: 999px; white-space: nowrap;
+}
+.ws-coupon-text { font-weight: 700; font-size: 1.04em; color: var(--c-dark, #163b85); flex: 1; }
+.ws-coupon-sign {
+  font-size: .82em; color: var(--c-muted, #4b5d7a); border: .8pt solid var(--c-border, #b8d0f8);
+  background: #fff; border-radius: 2mm; padding: .8mm 2.8mm; white-space: nowrap;
+}
 .check-table .rf-star { display: none; }
 
 /* ===== 테마: 한눈에 달라 보이는 모양들 ===== */

@@ -42,7 +42,7 @@ def _fresh_worksheet_modules() -> None:
 
 _fresh_worksheet_modules()
 
-from worksheet_maker import arithmetic, classroom, clinic, curriculum, diagnostics, diagrams, docform, extract, forms, hwpx, images, illustration, inspect_ws, interactive, kinds, llm, missions, playpack, progress_card, recovery, scenery, subjects as subject_engine, verify, weekly_pack
+from worksheet_maker import arithmetic, classroom, clinic, curriculum, daily_mix, diagnostics, diagrams, docform, extract, forms, hwpx, images, illustration, inspect_ws, interactive, kinds, llm, missions, playpack, progress_card, recovery, scenery, subjects as subject_engine, vault, verify, weekly_pack
 from worksheet_maker.render import LEVELS, PER_PAGE, grade_level, level_key, render
 from worksheet_maker.saved import LoadError, unpack
 from worksheet_maker.schema import BLOCK_TYPES, IMAGE_SIZES, QUESTION_TYPES, Block, Worksheet
@@ -659,6 +659,33 @@ def _apply_saved(saved) -> None:
 
 
 _tab_copy = st.components.v2.component("hanjang_tab_copy", js=recovery.JS)
+_vault_comp = st.components.v2.component("hanjang_vault", js=vault.JS)
+
+
+def vault_box(mode: str = "home") -> None:
+    """이 기기 브라우저 보관함(localStorage · 최대 12장)과 이번 주 공부 도장판."""
+    if mode == "save":
+        entry = vault.make_entry(
+            current_worksheet(), current_theme(), ss.doc_level, ss.footer_text,
+            ss.answers_on, current_form(), current_decoration(),
+            warnings=ss.get("generation_warnings", []), per_page=ss.per_page_on,
+            manual=ss.get("manual_answers", False) or not ss.auto_answer,
+        )
+        _vault_comp(key="vault_save", data={"mode": "save", "entry": entry}, on_pref_change=lambda: None)
+        return
+    ev = _vault_comp(key="vault_home", data={"mode": "home"}, on_open_change=lambda: None)
+    if data := getattr(ev, "open", None):
+        try:
+            doc, warnings, per_page, manual = recovery.restore(data)
+        except (ValueError, TypeError, LoadError, RecursionError):
+            st.error("보관함 학습지를 읽지 못했어요. 내려받은 파일이 있다면 파일로 열어 주세요.")
+            return
+        _apply_saved(doc)
+        ss.generation_warnings = warnings
+        ss.manual_answers = manual
+        ss.per_page_on = per_page
+        ss.p_msg = ("success", f"이 기기 보관함에서 '{doc.worksheet.title}'을(를) 열었어요.")
+        st.rerun()
 
 
 def tab_copy(save=False):
@@ -1142,6 +1169,24 @@ def header_panel() -> None:
     ws["goals"] = [g.strip() for g in goals.splitlines() if g.strip()]
     st.text_input("꼬리말 (쪽 아래 왼쪽, 선택)", value=ss.footer_text, key="w_footer",
                   placeholder="예: ○○초등학교 3학년 / 우리 집 수학 공부", on_change=_sync, args=("footer_text", "w_footer"))
+    st.divider()
+    cur_coupon = ws.get("coupon", "")
+    coupon_on = st.checkbox("🎟️ 맨 아래에 ‘다 풀면 칭찬 쿠폰’ 붙이기", value=bool(cur_coupon), key=f"coupon_on_{r}",
+                            help="인쇄 학습지 하단과 태블릿 칭찬 상장에 점선으로 오려 쓰는 보상 쿠폰을 함께 넣어 줘요.")
+    if coupon_on:
+        presets = ("🍪 간식 1개", "🎲 보드게임 15분", "⭐ 칭찬 스티커 1개", "📺 자유시간 15분")
+        pcols = st.columns(len(presets))
+        for col, preset in zip(pcols, presets):
+            if col.button(preset, key=f"cp_{r}_{preset}", width="stretch"):
+                ws["coupon"] = preset
+                ss[f"coupon_txt_{r}"] = preset
+                st.rerun()
+        ws["coupon"] = st.text_input(
+            "쿠폰에 적을 약속", value=cur_coupon or presets[0], max_chars=40,
+            key=f"coupon_txt_{r}", placeholder="예: 다 풀면 간식 1개!",
+        ).strip()
+    else:
+        ws["coupon"] = ""
     ai_fill_panel(ws)
 
 
@@ -2515,7 +2560,22 @@ def page_home() -> None:
     with st.container(border=True):
         st.markdown("### ⚡ AI 키 없이 바로 만들기")
         st.caption("회원가입·API 키 없이 10초 만에 완성해요 · 1~6학년 수학(계산·그림 문장제)·국어·영어·사회·과학 · **융합 미션** · **5일치 공부 꾸러미** · **주말 보드게임·카드**")
-        st.button("⚡ 과목별 바로 만들기 · AI 키 없이 시작 →", key="home_math", type="primary", width="stretch",
+        q1, q2, q3 = st.columns([0.9, 1.65, 1.45], vertical_alignment="bottom")
+        quick_g = q1.selectbox("학년", range(1, 7), index=max(0, min(5, ss.grade - 1)),
+                               format_func=lambda g: f"{g}학년", key="home_quick_grade")
+        if q2.button(f"🎯 {quick_g}학년 오늘 10분 추천 1장 바로 만들기", key="home_daily_10min",
+                     type="primary", width="stretch",
+                     help="단원 고를 필요 없이 학년에 맞는 수학·국어·영어 핵심 6문제를 10분 분량으로 바로 만들어요."):
+            ws_daily = daily_mix.make_daily_10min(int(quick_g))
+            set_worksheet(ws_daily)
+            ss.grade = int(quick_g)
+            ss.doc_level = grade_level(int(quick_g))
+            ss.answers_on = True
+            ss.last_req = None
+            ss.p_msg = ("success", f"{quick_g}학년 오늘의 10분 추천 학습지를 만들었어요! 바로 인쇄하거나 태블릿 직접 풀기로 풀어 보세요.")
+            ss.page = "result"
+            st.rerun()
+        q3.button("⚡ 과목·5일치·보드게임 고르기 →", key="home_math", width="stretch",
                   on_click=go, args=("math",))
     st.markdown("#### ✨ AI로 자유 주제 학습지 만들기 (선택 · 무료 키 필요)")
     if not api_key:
@@ -2552,6 +2612,9 @@ def page_home() -> None:
             st.markdown(desc.replace("\n", "  \n"))
             st.caption(tag)
             st.button("시작하기 →", key=f"home_{page}", width="stretch", on_click=_start, args=(page,))
+    st.write("")
+    with st.container(border=True):
+        vault_box("home")
     st.write("")
     c1, c2 = st.columns(2, gap="medium")
     with c1.container(border=True):
@@ -3629,3 +3692,4 @@ else:
     page_result()
     with copy_area:
         tab_copy(save=True)
+        vault_box("save")

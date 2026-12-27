@@ -151,6 +151,7 @@ class Worksheet(BaseModel):
     blocks: list[Block] = Field(default_factory=list)
     scene: str = ""  # 첫 쪽 주제 그림의 배경 (scenery.SCENES). 비면 그림 없음
     art: list[str] = Field(default_factory=list)  # 주제 그림 이름 (scenery.ITEMS)
+    coupon: str = ""  # 하단 칭찬 쿠폰 문구 (예: '간식 1개', 비면 표시 안 함)
 
     @field_validator("scene", mode="before")
     @classmethod

@@ -253,13 +253,61 @@ canvas#scratchPad {
 .frac { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle; line-height: 1.05; margin: 0 2px; font-size: .88em; }
 .frac .num { border-bottom: 1.5px solid currentColor; padding: 0 2px; }
 .frac .den { padding: 0 2px; }
+
+/* 별 스티커 · 오답 요약 · 칭찬 상장 */
+.score-stars { font-size: 26px; letter-spacing: 3px; line-height: 1; }
+.wrong-summary {
+  margin-top: 10px; padding: 9px 13px; border-radius: 10px;
+  background: #f8fafc; border: 1.5px dashed var(--c-border, #b8d0f8);
+  font-size: 13.5px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+}
+.award-overlay {
+  display: none; position: fixed; inset: 0; z-index: 80;
+  background: rgba(15,23,42,.55); align-items: center; justify-content: center; padding: 18px;
+}
+.award-overlay.open { display: flex; }
+.award-card {
+  width: min(560px, 100%); background: #fffef9;
+  border: 4px double var(--c-main, #1d5fd6); border-radius: 20px;
+  padding: 26px 24px; text-align: center;
+  box-shadow: 0 18px 48px rgba(15,23,42,.32);
+}
+.award-ribbon {
+  display: inline-block; background: var(--c-main, #1d5fd6); color: #fff;
+  padding: 4px 16px; border-radius: 999px; font-size: 13px; font-weight: 800; margin-bottom: 10px;
+}
+.award-card h2 { margin: 4px 0 8px; font-size: 26px; color: var(--c-dark, #163b85); }
+.award-stars { font-size: 36px; letter-spacing: 6px; margin: 8px 0 12px; }
+.award-name-row { margin: 8px 0 12px; display: flex; justify-content: center; align-items: center; gap: 8px; }
+.award-name-in {
+  border: 0; border-bottom: 2px solid var(--c-main, #1d5fd6); background: transparent;
+  font-size: 20px; font-weight: 800; text-align: center; width: 150px; padding: 2px 6px;
+  color: var(--c-dark, #163b85);
+}
+.award-meta {
+  background: var(--c-tint, #f2f7ff); border-radius: 12px; padding: 12px 14px;
+  font-size: 14px; margin: 12px 0; line-height: 1.7;
+}
+.award-coupon {
+  margin: 10px 0 0; padding: 8px 12px; border: 1.5px dashed #d97706;
+  background: #fffbeb; border-radius: 10px; font-size: 14px; font-weight: 700; color: #92400e;
+}
+.award-actions { display: flex; justify-content: center; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
+@media print {
+  body.printing-award > *:not(#awardOverlay) { display: none !important; }
+  body.printing-award #awardOverlay { position: static; background: none; padding: 0; display: flex !important; }
+  body.printing-award .award-actions { display: none !important; }
+  body.printing-award .award-card { box-shadow: none; width: 100%; border-width: 3pt; }
+}
 </style>
 </head>
 <body>
 <header class="topbar">
   <span class="top-title">📝 {{ ws.title }}</span>
   <span class="pill" id="progPill">총 {{ total_questions }}문제</span>
+  <span class="pill" id="timerPill" title="문제를 푸는 데 걸린 시간">⏱️ 00:00</span>
   <div class="spacer"></div>
+  <button class="btn sm" id="soundToggleBtn" type="button" title="효과음 켜기/끄기">🔊 소리 켜짐</button>
   <button class="btn sm" id="padOpenBtn" type="button">✏️ 연습장 켜기</button>
   <button class="btn sm primary" id="topGradeBtn" type="button">✅ 채점하기</button>
 </header>
@@ -281,9 +329,15 @@ canvas#scratchPad {
   <section class="score-banner" id="scoreBanner" aria-live="polite">
     <div class="score-top">
       <div class="score-big" id="scoreBig">0 / {{ total_questions }}</div>
+      <div class="score-stars" id="scoreStars"></div>
       <div class="score-msg" id="scoreMsg"></div>
     </div>
+    <div class="wrong-summary" id="wrongSummary" style="display:none">
+      <span id="wrongSummaryText"></span>
+      <button class="btn sm" id="copyWrongBtn" type="button" style="display:none">📋 틀린 번호 복사</button>
+    </div>
     <div class="score-actions">
+      <button class="btn ok sm" id="openAwardBtn" type="button">🏆 칭찬 상장 보기</button>
       <button class="btn primary sm" id="retryWrongBtn" type="button" style="display:none">🔁 틀린 문제만 다시 풀기</button>
       <button class="btn sm" id="showAllBtn" type="button" style="display:none">📋 전체 문제 다시 보기</button>
       <button class="btn sm" id="resetAllBtn" type="button">🔄 처음부터 다시 풀기</button>
@@ -401,6 +455,10 @@ canvas#scratchPad {
         {% endif %}
 
         <div class="q-foot">
+          {% if b.speech %}
+          <button type="button" class="btn sm tts-btn" data-speak="{{ b.speech }}" data-rate="1.0" title="문제를 소리 내어 읽어 줘요">🔊 읽어 주기</button>
+          <button type="button" class="btn sm tts-btn" data-speak="{{ b.speech }}" data-rate="0.75" title="천천히 또박또박 읽어 줘요">🐢 천천히</button>
+          {% endif %}
           {% if b.hint %}
           <button type="button" class="btn sm" data-hint-btn="{{ b.num }}">💡 힌트 보기</button>
           {% endif %}
@@ -421,6 +479,27 @@ canvas#scratchPad {
   <button class="btn primary" id="gradeBtn" type="button">✅ 채점하기</button>
 </div>
 
+<div class="award-overlay" id="awardOverlay" role="dialog" aria-label="오늘의 칭찬 상장">
+  <div class="award-card" id="awardCard">
+    <div class="award-ribbon">🌟 오늘의 공부 완주 칭찬 상장 🌟</div>
+    <h2>참 잘했어요!</h2>
+    <div class="award-stars" id="awardStars">⭐⭐⭐</div>
+    <div class="award-name-row">
+      <input class="award-name-in" id="awardName" placeholder="아이 이름" maxlength="14">
+      <strong>어린이</strong>
+    </div>
+    <p id="awardBody" style="margin:6px 0;font-size:15px;">스스로 끝까지 문제를 풀어 내며 멋진 실력을 보여 주었습니다.</p>
+    <div class="award-meta" id="awardMeta"></div>
+    {% if ws.coupon %}
+    <div class="award-coupon">🎟️ 완주 칭찬 쿠폰: {{ ws.coupon }}</div>
+    {% endif %}
+    <div class="award-actions">
+      <button class="btn primary sm" id="printAwardBtn" type="button">🖨️ 상장 인쇄하기</button>
+      <button class="btn sm" id="closeAwardBtn" type="button">닫기</button>
+    </div>
+  </div>
+</div>
+
 <div class="pad-overlay" id="padOverlay" role="dialog" aria-label="손가락·펜 연습장">
   <div class="pad-sheet">
     <div class="pad-bar">
@@ -439,7 +518,139 @@ canvas#scratchPad {
 
 <script>
 const META = {{ meta_json }};
-const state = { mc: {}, ox: {}, self: {}, graded: false };
+const QUIZ_KEY = "hanjang.quiz.{{ quiz_id }}";
+const SOUND_KEY = "hanjang.quiz.sound";
+const WS_TITLE = {{ ws.title|tojson }};
+const WS_SUBJECT = {{ ws.subject|tojson }};
+const state = { mc: {}, ox: {}, self: {}, graded: false, startedAt: Date.now(), elapsedSec: 0 };
+let soundOn = true;
+try { soundOn = localStorage.getItem(SOUND_KEY) !== "0"; } catch {}
+
+// 오프라인 Web Audio 효과음
+let audioCtx = null;
+function playNotes(freqs, dur = 0.13) {
+  if (!soundOn) return;
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    if (!audioCtx) audioCtx = new Ctx();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    const now = audioCtx.currentTime;
+    freqs.forEach((f, i) => {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(f, now + i * 0.09);
+      gain.gain.setValueAtTime(0.001, now + i * 0.09);
+      gain.gain.exponentialRampToValueAtTime(0.14, now + i * 0.09 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.09 + dur);
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      osc.start(now + i * 0.09); osc.stop(now + i * 0.09 + dur + 0.02);
+    });
+  } catch {}
+}
+function updateSoundBtn() {
+  const b = document.getElementById("soundToggleBtn");
+  if (b) b.textContent = soundOn ? "🔊 소리 켜짐" : "🔇 무음";
+}
+updateSoundBtn();
+document.getElementById("soundToggleBtn").onclick = () => {
+  soundOn = !soundOn;
+  try { localStorage.setItem(SOUND_KEY, soundOn ? "1" : "0"); } catch {}
+  updateSoundBtn();
+  if (soundOn) playNotes([523.25, 659.25], 0.1);
+};
+
+// 경과 시간 표시
+function fmtTime(sec) {
+  const m = Math.floor(sec / 60), s = sec % 60;
+  return (m < 10 ? "0" : "") + m + ":" + (s < 10 ? "0" : "") + s;
+}
+function fmtTimeKo(sec) {
+  const m = Math.floor(sec / 60), s = sec % 60;
+  return m > 0 ? `${m}분 ${s}초` : `${s}초`;
+}
+setInterval(() => {
+  if (state.graded) return;
+  state.elapsedSec = Math.max(0, Math.floor((Date.now() - state.startedAt) / 1000));
+  const pill = document.getElementById("timerPill");
+  if (pill) pill.textContent = "⏱️ " + fmtTime(state.elapsedSec);
+}, 1000);
+
+// 브라우저 내장 음성 읽어 주기 (영어/국어 자동 구분)
+function speakSmart(text, rate) {
+  if (!("speechSynthesis" in window)) return;
+  try {
+    window.speechSynthesis.cancel();
+    const enCnt = (text.match(/[A-Za-z]/g) || []).length;
+    const koCnt = (text.match(/[가-힣]/g) || []).length;
+    // 한국어 지시문 + 영어 문장이 섞인 경우 문장 단위로 언어를 맞춰 순서대로 읽는다
+    const segs = text.split(/(?<=[.!?])\s+/).filter(Boolean);
+    const chunks = segs.length > 1 ? segs : [text];
+    chunks.forEach(ch => {
+      const u = new SpeechSynthesisUtterance(ch);
+      const ce = (ch.match(/[A-Za-z]/g) || []).length;
+      const ck = (ch.match(/[가-힣]/g) || []).length;
+      u.lang = (ce >= 3 && ce > ck) || (WS_SUBJECT.includes("영어") && ce >= 2 && ck === 0) ? "en-US" : (enCnt > koCnt && koCnt === 0 ? "en-US" : "ko-KR");
+      u.rate = rate || 1.0;
+      window.speechSynthesis.speak(u);
+    });
+  } catch {}
+}
+if (!("speechSynthesis" in window)) {
+  document.querySelectorAll(".tts-btn").forEach(b => { b.style.display = "none"; });
+} else {
+  document.querySelectorAll(".tts-btn").forEach(b => {
+    b.addEventListener("click", () => speakSmart(b.dataset.speak || "", Number(b.dataset.rate) || 1.0));
+  });
+}
+
+// 풀이 진행 상황 자동 저장 / 복원
+function saveProgress() {
+  try {
+    const inputs = {};
+    document.querySelectorAll("input.in-box, textarea.essay-area").forEach((el, i) => {
+      if (el.value) inputs[i] = el.value;
+    });
+    localStorage.setItem(QUIZ_KEY, JSON.stringify({
+      mc: state.mc, ox: state.ox, self: state.self, inputs, savedAt: Date.now()
+    }));
+  } catch {}
+}
+function restoreProgress() {
+  try {
+    const raw = localStorage.getItem(QUIZ_KEY);
+    if (!raw) return;
+    const d = JSON.parse(raw);
+    if (d.mc) {
+      Object.entries(d.mc).forEach(([q, opt]) => {
+        state.mc[Number(q)] = Number(opt);
+        document.querySelectorAll(`.opt-btn[data-q="${q}"]`).forEach(b => {
+          b.classList.toggle("picked", Number(b.dataset.opt) === Number(opt));
+        });
+      });
+    }
+    if (d.ox) {
+      state.ox = d.ox;
+      Object.entries(d.ox).forEach(([q, rows]) => {
+        Object.entries(rows || {}).forEach(([row, val]) => {
+          document.querySelectorAll(`.ox-btn[data-q="${q}"][data-row="${row}"]`).forEach(b => {
+            b.classList.toggle("picked", b.dataset.val === val);
+          });
+        });
+      });
+    }
+    if (d.inputs) {
+      const els = document.querySelectorAll("input.in-box, textarea.essay-area");
+      Object.entries(d.inputs).forEach(([idx, val]) => {
+        if (els[Number(idx)]) els[Number(idx)].value = val;
+      });
+    }
+  } catch {}
+}
+document.querySelectorAll("input.in-box, textarea.essay-area").forEach(el => {
+  el.addEventListener("input", saveProgress);
+});
 
 function norm(s) {
   return String(s || "")
@@ -471,6 +682,8 @@ document.querySelectorAll(".opt-btn").forEach(btn => {
       b.classList.toggle("picked", Number(b.dataset.opt) === opt);
       b.classList.remove("ans-ok", "ans-bad");
     });
+    playNotes([587.33], 0.07);
+    saveProgress();
   });
 });
 
@@ -484,6 +697,8 @@ document.querySelectorAll(".ox-btn").forEach(btn => {
       b.classList.toggle("picked", b.dataset.val === val);
       b.classList.remove("ans-ok", "ans-bad");
     });
+    playNotes([587.33], 0.07);
+    saveProgress();
   });
 });
 
@@ -583,25 +798,73 @@ function gradeAll() {
     if (badge) badge.textContent = ok ? "⭕ 맞았어요" : "❌ 다시 해 봐요";
     if (!ok && solBox) solBox.classList.add("open");
   }
-  refreshBanner();
+  refreshBanner(true);
+  saveProgress();
   document.getElementById("scoreBanner").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
-function refreshBanner() {
+function refreshBanner(playSound = false) {
   const cards = [...document.querySelectorAll(".q-card")];
   const total = cards.length;
   const okCount = cards.filter(c => c.classList.contains("is-ok")).length;
-  const badCount = cards.filter(c => c.classList.contains("is-bad")).length;
+  const badCards = cards.filter(c => c.classList.contains("is-bad"));
+  const badNums = badCards.map(c => Number(c.dataset.q)).sort((a, b) => a - b);
+  const ratio = total > 0 ? okCount / total : 0;
+  const stars = ratio >= 0.9 ? "⭐⭐⭐" : (ratio >= 0.65 ? "⭐⭐☆" : "⭐☆☆");
+
   const banner = document.getElementById("scoreBanner");
   banner.classList.add("open");
   document.getElementById("scoreBig").textContent = `${okCount} / ${total}`;
+  document.getElementById("scoreStars").textContent = stars;
   document.getElementById("progPill").textContent = `맞힌 문제 ${okCount} / ${total}`;
   let msg = "💪 틀린 문제만 차근차근 다시 풀어 봐요!";
   if (total > 0 && okCount === total) msg = "🌟 와! 모든 문제를 다 맞혔어요! 정말 대단해요!";
-  else if (okCount >= Math.ceil(total * 0.7)) msg = "👏 아주 잘했어요! 틀린 문제만 한 번 더 확인해 볼까요?";
+  else if (ratio >= 0.7) msg = "👏 아주 잘했어요! 틀린 문제만 한 번 더 확인해 볼까요?";
   document.getElementById("scoreMsg").textContent = msg;
-  document.getElementById("retryWrongBtn").style.display = badCount > 0 ? "inline-flex" : "none";
+  document.getElementById("retryWrongBtn").style.display = badNums.length > 0 ? "inline-flex" : "none";
+
+  // 학부모용 요약 (걸린 시간 + 틀린 번호)
+  const wsBox = document.getElementById("wrongSummary");
+  const wsTxt = document.getElementById("wrongSummaryText");
+  const copyBtn = document.getElementById("copyWrongBtn");
+  wsBox.style.display = "flex";
+  if (badNums.length > 0) {
+    const label = badNums.map(n => `${n}번`).join(", ");
+    wsTxt.textContent = `⏱️ 걸린 시간 ${fmtTimeKo(state.elapsedSec)} · 🎯 틀린 번호: ${label} (한장 오답 클리닉에 바로 넣어 보세요)`;
+    copyBtn.style.display = "inline-flex";
+    copyBtn.onclick = () => {
+      try { navigator.clipboard.writeText(label); copyBtn.textContent = "✅ 복사됨"; setTimeout(() => { copyBtn.textContent = "📋 틀린 번호 복사"; }, 1400); } catch {}
+    };
+  } else {
+    wsTxt.textContent = `⏱️ 걸린 시간 ${fmtTimeKo(state.elapsedSec)} · 🌟 틀린 문제가 하나도 없어요!`;
+    copyBtn.style.display = "none";
+  }
+
+  // 칭찬 상장 내용 갱신
+  const todayStr = new Date().toLocaleDateString("ko-KR", { year: "numeric", month: "long", day: "numeric" });
+  document.getElementById("awardStars").textContent = stars;
+  document.getElementById("awardMeta").textContent =
+    `${WS_TITLE} · 맞힌 문제 ${okCount} / ${total} · 걸린 시간 ${fmtTimeKo(state.elapsedSec)} · ${todayStr}`;
+
+  if (playSound) {
+    if (total > 0 && okCount === total) playNotes([523.25, 659.25, 783.99, 1046.5], 0.2);
+    else if (ratio >= 0.7) playNotes([523.25, 659.25, 783.99], 0.16);
+    else playNotes([440, 523.25], 0.14);
+  }
 }
+
+document.getElementById("openAwardBtn").onclick = () => {
+  document.getElementById("awardOverlay").classList.add("open");
+  playNotes([523.25, 659.25, 783.99, 1046.5], 0.18);
+};
+document.getElementById("closeAwardBtn").onclick = () => {
+  document.getElementById("awardOverlay").classList.remove("open");
+};
+document.getElementById("printAwardBtn").onclick = () => {
+  document.body.classList.add("printing-award");
+  window.print();
+  setTimeout(() => document.body.classList.remove("printing-award"), 300);
+};
 
 function retryWrong() {
   document.querySelectorAll(".q-card").forEach(card => {
@@ -627,13 +890,17 @@ function showAll() {
 
 function resetAll() {
   state.mc = {}; state.ox = {}; state.self = {}; state.graded = false;
+  state.startedAt = Date.now(); state.elapsedSec = 0;
+  try { localStorage.removeItem(QUIZ_KEY); } catch {}
   document.querySelectorAll(".q-card").forEach(c => c.classList.remove("is-ok", "is-bad", "hidden-ok"));
-  document.querySelectorAll("input, textarea").forEach(el => { el.value = ""; el.classList.remove("ok", "bad"); });
+  document.querySelectorAll("input, textarea").forEach(el => { if (el.id !== "awardName") { el.value = ""; el.classList.remove("ok", "bad"); } });
   document.querySelectorAll(".opt-btn, .ox-btn").forEach(b => b.classList.remove("picked", "ans-ok", "ans-bad"));
   document.querySelectorAll(".sol-box, .hint-box, .self-check").forEach(el => el.classList.remove("open"));
   document.getElementById("scoreBanner").classList.remove("open");
   document.getElementById("progPill").textContent = `총 ${META.length}문제`;
+  document.getElementById("timerPill").textContent = "⏱️ 00:00";
 }
+restoreProgress();
 
 document.getElementById("gradeBtn").onclick = gradeAll;
 document.getElementById("topGradeBtn").onclick = gradeAll;
