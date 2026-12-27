@@ -42,7 +42,7 @@ def _fresh_worksheet_modules() -> None:
 
 _fresh_worksheet_modules()
 
-from worksheet_maker import arithmetic, classroom, curriculum, diagnostics, diagrams, docform, extract, forms, hwpx, images, illustration, inspect_ws, kinds, llm, missions, progress_card, recovery, scenery, subjects as subject_engine, verify
+from worksheet_maker import arithmetic, classroom, clinic, curriculum, diagnostics, diagrams, docform, extract, forms, hwpx, images, illustration, inspect_ws, interactive, kinds, llm, missions, playpack, progress_card, recovery, scenery, subjects as subject_engine, verify, weekly_pack
 from worksheet_maker.render import LEVELS, PER_PAGE, grade_level, level_key, render
 from worksheet_maker.saved import LoadError, unpack
 from worksheet_maker.schema import BLOCK_TYPES, IMAGE_SIZES, QUESTION_TYPES, Block, Worksheet
@@ -2288,7 +2288,7 @@ def page_math():
     def mode_index(modes):
         return modes.index(prev["mode"]) if prev.get("mode") in modes else 0
 
-    all_subjects = ("수학", *subject_engine.SUBJECTS, "융합 미션")
+    all_subjects = ("수학", *subject_engine.SUBJECTS, "융합 미션", "📅 5일치 꾸러미", "🎲 보드게임·카드")
     with st.container(border=True):
         subj = st.radio("과목", all_subjects, horizontal=True,
                         index=all_subjects.index(prev.get("subject", "수학")) if prev.get("subject") in all_subjects else 0,
@@ -2396,6 +2396,76 @@ def page_math():
                 ss.math_settings = dict(subject="융합 미션", grade=grade, topic=topic, design=design,
                                         difficulty=difficulty, mode=mode)
                 _make_math(ss.math_settings)
+        elif subj == "📅 5일치 꾸러미":
+            st.caption("월~금 5일치 학습지와 도장판 표지, 학부모 보관용 통합 정답지를 한 파일로 묶어 드려요. AI 키 없이 바로 만들어요.")
+            c1, c2, c3 = st.columns([1, 1.4, 1.4])
+            wk_grade = c1.selectbox("학년", range(1, 7), index=prev.get("grade", 3) - 1,
+                                    format_func=lambda g: f"{g}학년", key="wk_grade")
+            wk_diff = c2.radio("난이도", ("쉬움", "보통", "어려움"), horizontal=True, index=1, key="wk_diff")
+            wk_child = c3.text_input("아이 이름 (선택 · 표지 표시)", value="", max_chars=16,
+                                     placeholder="비워 두면 이름 칸이 비어 나와요", key="wk_child")
+            slot_opts = weekly_pack.slot_kinds_for(wk_grade)
+            defaults = weekly_pack.default_plan(wk_grade)
+            st.markdown("**요일별 공부 계획 (원하는 과목으로 바꿀 수 있어요)**")
+            day_cols = st.columns(5)
+            plan: list[str] = []
+            for idx, (col, day_lbl, def_kind) in enumerate(zip(day_cols, weekly_pack.DAYS, defaults)):
+                picked_slot = col.selectbox(
+                    day_lbl, slot_opts,
+                    index=slot_opts.index(def_kind) if def_kind in slot_opts else 0,
+                    key=f"wk_day_{wk_grade}_{idx}",
+                )
+                plan.append(picked_slot)
+            if st.button("📅 5일치 공부 꾸러미 만들기", type="primary", width="stretch", key="wk_build"):
+                wk_html, days_items = weekly_pack.render_weekly_pack(
+                    wk_grade, plan, difficulty=wk_diff, child_name=wk_child.strip(),
+                    theme=current_theme(), footer=footer,
+                )
+                ss.weekly_pack_result = (
+                    wk_html,
+                    f"{wk_grade}학년_5일치_공부꾸러미.html",
+                    [(d, k, ws_item.title) for d, k, ws_item in days_items],
+                )
+            if ss.get("weekly_pack_result"):
+                wk_html, wk_fname, wk_summary = ss.weekly_pack_result
+                st.success("🎉 5일치 공부 꾸러미(표지·도장판 + 월~금 학습지 + 학부모용 통합 정답지)를 만들었어요!")
+                st.download_button(
+                    "💾 5일치 꾸러미 파일 받기 (.html)", wk_html, file_name=wk_fname,
+                    mime="text/html", type="primary", width="stretch",
+                    help="저장한 파일을 크롬·엣지로 열어 ‘한 번에 인쇄하기’를 누르세요.",
+                )
+                st.markdown("\n".join(f"- **{d}** ({k}): {t}" for d, k, t in wk_summary))
+        elif subj == "🎲 보드게임·카드":
+            st.caption("주말에 가위로 오려 가족과 함께 노는 주사위 보드게임·짝맞추기 메모리 카드를 만들어요. 2쪽에는 부모님용 정답표가 들어 있어요.")
+            c1, c2, c3 = st.columns([1, 1.2, 2.2])
+            pp_grade = c1.selectbox("학년", range(1, 7), index=prev.get("grade", 3) - 1,
+                                    format_func=lambda g: f"{g}학년", key="pp_grade")
+            pp_subjs = playpack.available_subjects(pp_grade)
+            pp_subj = c2.selectbox("과목", pp_subjs, key=f"pp_subj_{pp_grade}")
+            pp_topics = playpack.topics_for(pp_grade, pp_subj)
+            pp_topic = c3.selectbox("배울 내용", pp_topics, key=f"pp_topic_{pp_grade}_{pp_subj}")
+            g1, g2 = st.columns([1.6, 1.2])
+            pp_kind = g1.radio("놀이 종류", ("🎲 주사위 보드게임 (A4 가로)", "🃏 짝맞추기 카드 16장 (A4 세로)"),
+                               horizontal=True, key="pp_kind")
+            pp_diff = g2.radio("난이도", ("쉬움", "보통", "어려움"), horizontal=True, index=1, key="pp_diff")
+            if st.button("🎲 주말 놀이 학습지 만들기", type="primary", width="stretch", key="pp_build"):
+                if "보드게임" in pp_kind:
+                    pp_html = playpack.render_board_game(pp_grade, pp_subj, pp_topic, difficulty=pp_diff, theme=current_theme())
+                    pp_fname = f"{pp_grade}학년_{pp_subj}_주사위보드게임.html"
+                    pp_label = f"{pp_grade}학년 {pp_subj} · {pp_topic} 주사위 보드게임 (1쪽 게임판 + 2쪽 부모님용 정답표)"
+                else:
+                    pp_html = playpack.render_match_cards(pp_grade, pp_subj, pp_topic, difficulty=pp_diff, theme=current_theme())
+                    pp_fname = f"{pp_grade}학년_{pp_subj}_짝맞추기카드.html"
+                    pp_label = f"{pp_grade}학년 {pp_subj} · {pp_topic} 짝맞추기 카드 16장 (1쪽 절취 카드 + 2쪽 짝 확인표)"
+                ss.playpack_result = (pp_html, pp_fname, pp_label)
+            if ss.get("playpack_result"):
+                pp_html, pp_fname, pp_label = ss.playpack_result
+                st.success(f"🎉 {pp_label}을(를) 만들었어요!")
+                st.download_button(
+                    "💾 주말 놀이 파일 받기 (.html)", pp_html, file_name=pp_fname,
+                    mime="text/html", type="primary", width="stretch",
+                    help="저장한 파일을 브라우저로 열어 인쇄하세요.",
+                )
         else:
             a, b = st.columns([1, 2])
             grades = subject_engine.GRADES[subj]
@@ -2444,7 +2514,7 @@ def page_home() -> None:
     tab_copy()
     with st.container(border=True):
         st.markdown("### ⚡ AI 키 없이 바로 만들기")
-        st.caption("회원가입·API 키 없이 10초 만에 완성해요 · 1~6학년 수학(계산·그림 문장제) · 국어 · 영어 · 사회 · 과학 · **우리 가족 융합 미션** · 난이도별 세 장")
+        st.caption("회원가입·API 키 없이 10초 만에 완성해요 · 1~6학년 수학(계산·그림 문장제)·국어·영어·사회·과학 · **융합 미션** · **5일치 공부 꾸러미** · **주말 보드게임·카드**")
         st.button("⚡ 과목별 바로 만들기 · AI 키 없이 시작 →", key="home_math", type="primary", width="stretch",
                   on_click=go, args=("math",))
     st.markdown("#### ✨ AI로 자유 주제 학습지 만들기 (선택 · 무료 키 필요)")
@@ -2472,7 +2542,7 @@ def page_home() -> None:
     cards = [
         ("📘", "한 과목 학습지", "학년·과목·배울 내용만 고르면\n학습지와 정답지를 만들어요.", "s1", "가장 쉬워요 · 단원별 맞춤 연습"),
         ("🔗", "여러 과목 융합 과제", "수학+사회처럼 두세 과목을 엮어\n생활 속 주제로 푸는 과제를 만들어요.", "f1", "프로젝트·이야기 문제·탐구"),
-        ("📂", "내 자료로 만들기", "교과서·문제집 파일, 마음에 드는\n학습지 사진으로 만들거나 직접 만들어요.", "tools", "가진 자료·사진으로 만들 때"),
+        ("📂", "내 자료로 만들기", "틀린 문제 사진으로 쌍둥이 문제 만들기,\n교과서·학습지 사진으로 새 학습지 만들기", "tools", "틀린 문제 사진·가진 자료 활용"),
     ]
     cols = st.columns(3, gap="medium")
     for col, (emoji, title, desc, page, tag) in zip(cols, cards):
@@ -2596,6 +2666,7 @@ def page_fusion(step: int) -> None:
 # 📂 내 자료로 만들기
 # =====================================================================
 TOOLS = {
+    "twins": ("📸", "틀린 문제 쌍둥이 만들기", "문제집에서 틀린 문제 사진 1장을 올리면 핵심 요령과 쌍둥이 변형 문제를 만들어요."),
     "material": ("📄", "파일·글로 만들기", "교과서 본문, 공부 자료(PDF·사진·한글·워드)를 넣으면 학습지로 정리해요."),
     "reference": ("🖼️", "마음에 드는 학습지 따라 만들기", "학습지 사진·PDF를 올리면 내용과 모양을 가져와요."),
     "blank": ("✏️", "빈 학습지에서 직접 만들기", "제목·목표만 적고 AI로 채우거나, 한 칸씩 직접 만들어요."),
@@ -2614,7 +2685,7 @@ def page_tools() -> None:
                          format_func=LEVEL_CHOICES.get, on_change=_sync, args=("doc_level", "w_level"))
     st.write("")
     tool = ss.get("tool")
-    cols = st.columns(4, gap="small")
+    cols = st.columns(len(TOOLS), gap="small")
     for col, (key, (emoji, title, desc)) in zip(cols, TOOLS.items()):
         with col.container(border=True):
             st.markdown(f"### {emoji}")
@@ -2626,7 +2697,10 @@ def page_tools() -> None:
                 st.button("선택 ✅" if tool == key else "선택 →", key=f"tool_{key}", width="stretch",
                           type="primary" if tool == key else "secondary", on_click=lambda k=key: ss.update(tool=k))
     st.write("")
-    if tool == "material":
+    if tool == "twins":
+        with st.container(border=True):
+            tool_twins()
+    elif tool == "material":
         with st.container(border=True):
             tool_material()
     elif tool == "reference":
@@ -2639,6 +2713,49 @@ def page_tools() -> None:
             if "open_msg" in ss:
                 kind, msg = ss.pop("open_msg")
                 (st.success if kind == "success" else st.error)(msg)
+
+
+def tool_twins() -> None:
+    st.markdown("#### 📸 틀린 문제 사진 1장 → 쌍둥이 변형 문제 만들기")
+    st.caption("문제집에서 아이가 틀린 문제 사진(1~2문제)을 찍어 올리거나 내용을 적으면, 핵심 풀이 요령과 숫자·상황을 바꾼 쌍둥이 변형 문제 1장을 만들어요.")
+    st.info(PRIVACY)
+    uploads = st.file_uploader("틀린 문제 사진·PDF 올리기 (1~2문제만 보이게 찍으면 좋아요)", type=extract.VISUAL_TYPES,
+                               accept_multiple_files=True, key="twins_files")
+    if uploads:
+        imgs = [u for u in uploads if not u.name.lower().endswith(".pdf")]
+        if imgs:
+            st.image([u.getvalue() for u in imgs[:4]], width=160)
+    with st.form("twins_form", border=False):
+        pasted = st.text_area("또는 틀린 문제 직접 적어 넣기 (사진만 올려도 돼요)", height=110, key="twins_text",
+                              placeholder="예: 3학년 수학 — 사과 24개를 4명에게 똑같이 나누어 주면 한 명이 몇 개씩 가질 수 있나요?")
+        c1, c2, c3 = st.columns(3)
+        t_grade = c1.selectbox("아이 학년", range(1, 7), index=max(0, min(5, ss.get("grade", 3) - 1)),
+                               format_func=lambda g: f"{g}학년", key="twins_grade")
+        t_count = c2.selectbox("만들 변형 문제 수", (3, 4, 5), index=1,
+                               format_func=lambda n: f"총 {n}문제 (쌍둥이 {n-1} + 도전 1)", key="twins_count")
+        t_diff = c3.radio("난이도", ("쉬움", "보통", "어려움"), horizontal=True, index=1, key="twins_diff")
+        extra = st.text_input("더 바라는 점 (선택)", key="twins_extra",
+                              placeholder="예: 생활 속 이야기로 만들어 줘 / 객관식과 단답형을 섞어 줘")
+        go_twins = st.form_submit_button("📸 쌍둥이 변형 문제 1장 만들기", type="primary", width="stretch")
+    if go_twins:
+        try:
+            text, files = extract.prepare_many([(u.name, u.getvalue()) for u in uploads or []])
+            with ai_status("틀린 문제를 분석하고 쌍둥이 변형 문제를 만드는 중"):
+                result = llm.generate_twin_problems(
+                    api_key=api_key, text=f"{text}\n\n{pasted}".strip(), files=files,
+                    grade=int(t_grade), count=int(t_count), difficulty=t_diff, extra=extra, model=model,
+                )
+        except (extract.ExtractError, llm.AnalyzeError) as e:
+            st.error(str(e))
+            return
+        _model_note(result.model_used)
+        set_worksheet(result.worksheet)
+        ss.doc_level = grade_level(int(t_grade))
+        ss.answers_on = True
+        ss.last_req = None
+        ss.p_msg = ("success", f"틀린 문제의 핵심 요령과 쌍둥이 변형 문제 {t_count}개를 만들었어요.")
+        ss.page = "result"
+        st.rerun()
 
 
 def tool_material() -> None:
@@ -3290,8 +3407,12 @@ def page_result() -> None:
     a1.download_button("💾 인쇄·저장용 파일 받기", html, file_name=f"{filename}.html", mime="text/html", type="primary", width="stretch",
                        help="저장한 파일을 크롬·엣지로 열어 인쇄하세요. 한장에서 다시 열어 고칠 수도 있어요.")
     with a2.popover("🏠 아이와 함께 풀기", width="stretch"):
-        st.caption("큰 화면에서 힌트를 보며 함께 풀거나, 짧게 복습해 보세요.")
-        if st.button("🖥️ 한 문제씩 크게 보기", key="open_board_view", type="primary", width="stretch"):
+        st.caption("태블릿·PC에서 바로 풀거나, 큰 화면으로 함께 보고, 틀린 문제만 골라 복습해 보세요.")
+        interactive_html = interactive.render_interactive(ws, theme=th, level=level)
+        st.download_button("📱 태블릿·PC 직접 풀기 파일 받기", interactive_html, file_name=f"{filename}_직접풀기.html",
+                           mime="text/html", type="primary", width="stretch",
+                           help="인쇄 없이 태블릿·PC에서 직접 풀고 연습장에 끄적이면서 자동 채점해요. 인터넷 없이 열려요.")
+        if st.button("🖥️ 한 문제씩 크게 보기", key="open_board_view", width="stretch"):
             ss.result_view = "board"
             st.rerun()
         board_html = classroom.render_board(ws, theme=th, level=level)
@@ -3313,6 +3434,49 @@ def page_result() -> None:
             st.download_button(f"🖨️ 세트 전체({len(merged)}장) 한 번에 인쇄", bundle_html,
                                file_name=f"{filename}_전체묶음.html", mime="text/html", width="stretch",
                                help="쉬움·보통·어려움 또는 A·B형을 한 파일로 합쳐 한 번에 인쇄해요.")
+        q_blocks = clinic._question_blocks(ws)
+        if q_blocks:
+            st.divider()
+            st.markdown("**🎯 틀린 문제 오답 클리닉 1장**")
+            picked_wrong = st.multiselect(
+                "아이가 틀린 문제 번호를 골라 주세요",
+                [n for n, _ in q_blocks],
+                format_func=lambda n: f"{n}번",
+                key=f"clinic_pick_{ss.rev}",
+            )
+            if ss.get("math_set"):
+                st.caption("AI 키 없이 핵심 요령 + 쌍둥이 복습 + 한 단계 응용 1장을 바로 만들어요.")
+            elif api_key:
+                st.caption("고른 문제의 핵심 요령과 쌍둥이 변형 문제를 AI로 만들어요.")
+            else:
+                st.caption("API 키가 없으면 계산식 변형 또는 원문항 재도전 복습지로 만들어요.")
+            if st.button("🎯 오답 클리닉 1장 만들기", key="make_clinic_btn",
+                         disabled=not picked_wrong, width="stretch"):
+                if ss.get("math_set"):
+                    clinic_ws = clinic.build_offline_clinic(ws, picked_wrong, settings=ss.math_set[1])
+                elif api_key.strip():
+                    q_map = dict(q_blocks)
+                    g_guess = (ss.get("last_req") or {}).get("grade") or ss.get("grade", 3)
+                    try:
+                        with ai_status("틀린 문제 오답 클리닉을 만드는 중"):
+                            res = llm.generate_clinic(
+                                api_key=api_key, ws=ws,
+                                wrong_blocks=[(n, q_map[n]) for n in picked_wrong],
+                                grade=int(g_guess), model=model,
+                            )
+                        clinic_ws = res.worksheet
+                    except llm.AnalyzeError as e:
+                        st.error(str(e))
+                        clinic_ws = None
+                else:
+                    clinic_ws = clinic.build_offline_clinic(ws, picked_wrong)
+                if clinic_ws is not None:
+                    set_worksheet(clinic_ws)
+                    ss.answers_on = True
+                    ss.last_req = None
+                    nums_txt = ", ".join(f"{n}번" for n in picked_wrong)
+                    ss.p_msg = ("success", f"틀린 문제({nums_txt}) 오답 클리닉 1장을 만들었어요.")
+                    st.rerun()
     with a3.popover("🔄 다시 만들기", width="stretch"):
         req = ss.get("last_req")
         if ss.get("math_set"):

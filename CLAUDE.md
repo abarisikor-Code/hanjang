@@ -24,6 +24,10 @@
 - `worksheet_maker/llm.py` — 프롬프트와 Gemini 호출. Interactions API(`client.interactions.create`),
   이미지는 `{"type":"image"}`, PDF는 `{"type":"document"}`로 base64 첨부. 구버전 SDK는 generate_content로 대체
 - `worksheet_maker/render.py` — JSON(+테마) → HTML 조판. `python -m worksheet_maker.render examples/sample.json --theme themes/활동지형.json`
+- `worksheet_maker/interactive.py` · `templates/interactive.html.j2` — 태블릿·PC 직접 풀기·연습장(Canvas)·자동 채점 오프라인 단일 HTML 생성기
+- `worksheet_maker/weekly_pack.py` — AI 키 없이 월~금 5일치 공부 꾸러미 + 도장판 표지 + 학부모 보관용 통합 정답지 단일 HTML 생성기
+- `worksheet_maker/playpack.py` — AI 키 없이 주말용 A4 가로 주사위 보드게임판·A4 세로 16장 짝맞추기 카드(+2쪽 부모님용 정답표) 생성기
+- `worksheet_maker/clinic.py` — 틀린 문제 번호 기반 오프라인 오답 클리닉 1장 생성기 (AI 학습지는 `llm.generate_clinic`, 사진 기반 변형은 `llm.generate_twin_problems`)
 - `worksheet_maker/extract.py` — PDF·이미지는 첨부로, DOCX/HWPX/TXT는 텍스트로 준비
 - `worksheet_maker/images.py` — 올린 그림을 긴 변 1600px 이하로 줄여 data URI로 만든다. `Block.image`는
   `data:image/(png|jpeg|webp|gif);base64,…`만 통과시킨다(외부 주소·SVG 차단). AI 응답 스키마에는 image·size가 없다.

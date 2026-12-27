@@ -2047,3 +2047,135 @@ def review_worksheet(*, api_key: str, ws: Worksheet, grade: int, subject: str, l
         notes.append(f"{name(n)} 확인이 필요해요: {note.split(' — ')[0]}")
     notes += verify.check(ws, reduce=grade >= 5)  # 고친 문항도 계산 정답을 한 번 더 검산
     return ws, notes
+
+
+def generate_twin_problems(
+    *,
+    api_key: str,
+    text: str = "",
+    files: list[Attachment] | None = None,
+    grade: int = 3,
+    count: int = 4,
+    difficulty: str = "보통",
+    extra: str = "",
+    model: str = MODELS[0],
+) -> AnalyzeResult:
+    """틀린 문제 사진·PDF·글 1~2개를 분석해 핵심 풀이 요령 + 쌍둥이 변형 문제 + 도전 1문제를 만든다."""
+    files = files or []
+    if not text.strip() and not files:
+        raise AnalyzeError("틀린 문제 사진·파일을 올리거나 문제 내용을 적어 주세요.")
+    if sum(len(f.data) for f in files) > MAX_ATTACH_BYTES:
+        raise AnalyzeError("첨부 파일이 너무 큽니다(합계 18MB 이하). 필요한 문제 사진만 잘라서 올려 주세요.")
+    if not api_key.strip():
+        raise AnalyzeError("Gemini API 키가 없습니다. 왼쪽 설정에 입력해 주세요.")
+
+    n = max(2, min(6, int(count)))
+    twins_n = n - 1
+    frac = fraction_rule(grade)
+    diff_note = {
+        "쉬움": "원래 문제보다 숫자·문장을 조금 더 쉽게 하여 자신감을 갖게 한다.",
+        "보통": "원래 문제와 같은 난이도로 숫자·상황·소재를 새롭게 바꾼다.",
+        "어려움": "원래 문제의 개념을 유지하되 조건을 하나 더 생각하게 해 응용력을 기른다.",
+    }.get(difficulty, "원래 문제와 같은 난이도로 숫자·상황·소재를 새롭게 바꾼다.")
+
+    parts = [
+        "당신은 대한민국 초등학교 교육과정에 정통한 친절한 초등 교사입니다.",
+        f"학부모가 초등 {grade}학년 아이가 틀린 문제(사진 또는 글)를 보냈습니다.",
+        "원래 문제의 핵심 개념과 실수하기 쉬운 지점을 분석해, 집에서 A4 한 장으로 복습할 '쌍둥이 변형 문제' 학습지 JSON을 만드세요.",
+        "",
+        "## 구성 규칙",
+        f"- kind는 'standard', 학년 표기는 '초등 {grade}학년'으로 맞춘다.",
+        "- 맨 앞에 concept(핵심 풀이 요령) 블록을 꼭 1개 둔다: 아이가 왜 헷갈리기 쉬운지, 푸는 순서를 2~3줄로 쉽게 정리한다.",
+        f"- 다음 section('쌍둥이 변형 연습') 아래에 원래 문제의 개념·풀이 구조를 그대로 살리되 숫자·소재·문장 상황을 새롭게 바꾼 문항을 꼭 {twins_n}개 만든다.",
+        "- 마지막 section('한 걸음 더 도전!') 아래에 같은 개념을 생활 속 상황이나 조금 변형된 조건에 적용하는 도전 문항을 꼭 1개 만든다.",
+        f"- 전체 문항 블록 수는 꼭 {n}개다(concept·section 제외). 문항 번호(1., 2번 등)는 body에 직접 쓰지 않는다.",
+        f"- 난이도 기준({difficulty}): {diff_note}",
+        f"- 초등 {grade}학년 교육과정 범위 안의 용어와 수 범위만 쓴다. 다음 학년 개념은 절대 넣지 않는다.",
+        frac,
+        "- 모든 문항에 정확한 answer와 초등학생·학부모가 읽기 쉬운 단계별 solution(풀이)을 꼭 적는다.",
+        "- 문제 글이나 그림 이름표에 정답이 드러나지 않게 하고, 계산은 두 번 검산한다.",
+        "- 사진에 여러 문제가 보이면 가장 크게 보이거나 표시된 1~2문제를 중심으로 만든다.",
+        "",
+        component_guide("standard"),
+    ]
+    if extra.strip():
+        parts.append(f"\n## 학부모 추가 요청\n{extra.strip()}")
+    if text.strip():
+        parts.append(f"\n## 입력한 틀린 문제 내용\n{text.strip()[:MAX_SOURCE_CHARS]}")
+    prompt = "\n".join(p for p in parts if p is not None)
+
+    from google import genai
+
+    client = genai.Client(api_key=api_key.strip())
+    raw, model_used = _generate_with_retry(client, model, prompt, files, _schema(want_content=True, want_style=False))
+    data = _parse_json(raw)
+    try:
+        ws = Worksheet.model_validate(data.get("worksheet") or {})
+    except ValidationError as e:
+        raise AnalyzeError(f"AI 응답이 학습지 구조와 맞지 않습니다. 다시 시도해 주세요.\n{e}") from e
+    ws = _postprocess(ws, grade=grade)
+    return AnalyzeResult(worksheet=ws, theme=None, model_used=model_used)
+
+
+def generate_clinic(
+    *,
+    api_key: str,
+    ws: Worksheet,
+    wrong_blocks: list[tuple[int, object]],
+    grade: int = 3,
+    model: str = MODELS[0],
+) -> AnalyzeResult:
+    """학습지에서 아이가 틀린 문항만 추려 A4 1장 오답 클리닉 학습지를 AI로 만든다."""
+    if not wrong_blocks:
+        raise AnalyzeError("틀린 문항을 하나 이상 골라 주세요.")
+    if not api_key.strip():
+        raise AnalyzeError("Gemini API 키가 없습니다. 왼쪽 설정에 입력해 주세요.")
+
+    picked = wrong_blocks[:4]
+    twins_per = 2 if len(picked) <= 3 else 1
+    twins_total = len(picked) * twins_per
+    total_q = twins_total + 1
+
+    lines = []
+    for qnum, b in picked:
+        items_txt = f" / 보기: {', '.join(b.items)}" if getattr(b, "items", None) else ""
+        ans_txt = b.answer_text() if hasattr(b, "answer_text") else getattr(b, "answer", "")
+        sol_txt = getattr(b, "solution", "") or ""
+        lines.append(
+            f"- 원래 {qnum}번 ({b.type}): {b.body}{items_txt}\n"
+            f"  정답: {ans_txt}" + (f" / 풀이: {sol_txt}" if sol_txt else "")
+        )
+
+    parts = [
+        "당신은 대한민국 초등학교 교육과정에 정통한 친절한 초등 교사입니다.",
+        f"초등 {grade}학년 아이가 아래 학습지 문항들을 틀렸습니다. 틀린 개념만 집중 복습하는 A4 1장 '오답 클리닉' 학습지 JSON을 만드세요.",
+        f"- 원래 학습지: {ws.title} (과목: {ws.subject or '초등'}, 단원: {ws.unit or ''})",
+        "",
+        "## 아이가 틀린 문항",
+        *lines,
+        "",
+        "## 구성 규칙",
+        f"- 제목은 '{ws.title} — 오답 클리닉', kind는 'standard'로 한다.",
+        "- 맨 앞에 concept(틀린 문제 핵심 콕!) 블록을 1개 두고, 틀린 문항들에서 공통으로 꼭 챙길 풀이 요령을 2~3줄로 정리한다.",
+        f"- 다음 section('다시 연습하기') 아래에 각 틀린 문항마다 숫자·소재를 바꾼 쌍둥이 변형 문제를 {twins_per}개씩(총 {twins_total}개) 만든다.",
+        "- 마지막 section('한 걸음 더 도전!') 아래에 응용 문항을 꼭 1개 만든다.",
+        f"- 전체 문항 블록 수는 꼭 {total_q}개다. 문항 번호(1., 2번 등)는 body에 직접 쓰지 않는다.",
+        f"- 초등 {grade}학년 교육과정 범위와 수 범위를 꼭 지킨다.",
+        fraction_rule(grade),
+        "- 모든 문항에 정확한 answer와 친절한 solution을 꼭 채우고 계산을 두 번 검산한다.",
+        "",
+        component_guide("standard"),
+    ]
+    prompt = "\n".join(p for p in parts if p is not None)
+
+    from google import genai
+
+    client = genai.Client(api_key=api_key.strip())
+    raw, model_used = _generate_with_retry(client, model, prompt, [], _schema(want_content=True, want_style=False))
+    data = _parse_json(raw)
+    try:
+        out = Worksheet.model_validate(data.get("worksheet") or {})
+    except ValidationError as e:
+        raise AnalyzeError(f"AI 응답이 학습지 구조와 맞지 않습니다. 다시 시도해 주세요.\n{e}") from e
+    out = _postprocess(out, grade=grade)
+    return AnalyzeResult(worksheet=out, theme=None, model_used=model_used)

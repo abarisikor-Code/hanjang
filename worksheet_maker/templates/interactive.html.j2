@@ -1,0 +1,690 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>{{ ws.title }} · 태블릿·PC 직접 풀기</title>
+<style>
+:root {
+  --base: {{ lv.base }}pt;
+  {{ theme_vars }}
+  --bg: #f1f5fa;
+  --card: #ffffff;
+  --ok: #15803d;
+  --ok-bg: #ecfdf3;
+  --ok-bd: #86efac;
+  --bad: #dc2626;
+  --bad-bg: #fef2f2;
+  --bad-bd: #fca5a5;
+  --hint: #b45309;
+  --hint-bg: #fffbeb;
+  --hint-bd: #fde68a;
+  --font: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", "맑은 고딕", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; padding: 0;
+  background: var(--bg);
+  color: var(--c-ink, #1c2434);
+  font-family: var(--font);
+  font-size: 16px;
+  line-height: 1.65;
+  word-break: keep-all;
+}
+button, input, textarea { font-family: inherit; }
+
+/* 상단 고정 바 */
+.topbar {
+  position: sticky; top: 0; z-index: 30;
+  background: rgba(255,255,255,.94);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--c-border-soft, #d8e5fa);
+  padding: 10px 16px;
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+}
+.top-title { font-weight: 800; font-size: 15px; color: var(--c-dark, #163b85); }
+.pill {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 3px 10px; border-radius: 999px;
+  font-size: 12.5px; font-weight: 700;
+  background: var(--c-tint2, #e5efff); color: var(--c-dark, #163b85);
+}
+.spacer { flex: 1; }
+.btn {
+  appearance: none; border: 1.5px solid var(--c-border, #b8d0f8);
+  background: #fff; color: var(--c-ink, #1c2434);
+  border-radius: 10px; padding: 8px 14px; font-size: 13.5px; font-weight: 700;
+  cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+  transition: transform .08s, background .12s, border-color .12s;
+}
+.btn:hover { background: var(--c-tint, #f2f7ff); }
+.btn:active { transform: translateY(1px); }
+.btn.primary { background: var(--c-main, #1d5fd6); border-color: var(--c-main, #1d5fd6); color: #fff; }
+.btn.primary:hover { filter: brightness(.95); }
+.btn.ok { background: var(--ok); border-color: var(--ok); color: #fff; }
+.btn.sm { padding: 5px 10px; font-size: 12.5px; border-radius: 8px; }
+
+.wrap { max-width: 860px; margin: 0 auto; padding: 18px 16px 110px; }
+
+/* 머리말 카드 */
+.hero {
+  background: var(--card); border: 1.5px solid var(--c-border, #b8d0f8);
+  border-radius: 16px; overflow: hidden; margin-bottom: 16px;
+  box-shadow: 0 3px 12px rgba(15,23,42,.05);
+}
+.hero-bar {
+  background: var(--c-main, #1d5fd6); color: #fff;
+  padding: 8px 18px; font-size: 13px; font-weight: 700;
+  display: flex; justify-content: space-between; align-items: center;
+}
+.hero-main { padding: 16px 20px; }
+.hero h1 { margin: 0 0 8px; font-size: 22px; color: var(--c-dark, #163b85); }
+.goals {
+  margin: 8px 0 0; padding: 10px 14px; list-style: disc inside;
+  background: var(--c-tint, #f2f7ff); border-radius: 10px; font-size: 14px;
+}
+
+/* 채점 결과 배너 */
+.score-banner {
+  display: none;
+  background: #fff; border: 2px solid var(--c-main, #1d5fd6);
+  border-radius: 16px; padding: 18px 20px; margin-bottom: 18px;
+  box-shadow: 0 6px 20px rgba(29,95,214,.12);
+}
+.score-banner.open { display: block; }
+.score-top { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.score-big { font-size: 30px; font-weight: 900; color: var(--c-main, #1d5fd6); }
+.score-msg { font-size: 16px; font-weight: 700; flex: 1; }
+.score-actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+
+/* 설명·자료 카드 */
+.sec-title {
+  margin: 22px 0 10px; font-size: 17px; font-weight: 800;
+  color: var(--c-dark, #163b85); display: flex; align-items: center; gap: 8px;
+}
+.sec-title::before {
+  content: ""; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--c-main, #1d5fd6); display: inline-block;
+}
+.info-box {
+  background: #fff; border: 1.5px solid var(--c-border-soft, #d8e5fa);
+  border-radius: 14px; padding: 14px 18px; margin-bottom: 12px;
+}
+.info-tag {
+  display: inline-block; font-size: 12px; font-weight: 800;
+  background: var(--c-main, #1d5fd6); color: #fff;
+  padding: 2px 10px; border-radius: 999px; margin-bottom: 8px;
+}
+.info-box table { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 14.5px; }
+.info-box th, .info-box td { border: 1px solid var(--c-border, #b8d0f8); padding: 7px 10px; text-align: left; }
+.info-box th { background: var(--c-tint, #f2f7ff); font-weight: 700; }
+.dg-wrap { margin: 10px 0; text-align: center; }
+.dg-wrap svg { max-width: 100%; max-height: 280px; height: auto; }
+.dg-wrap img { max-width: 100%; max-height: 300px; border-radius: 10px; }
+
+/* 문항 카드 */
+.q-card {
+  background: var(--card); border: 2px solid var(--c-border-soft, #d8e5fa);
+  border-radius: 16px; padding: 16px 18px; margin-bottom: 14px;
+  transition: border-color .15s, background .15s;
+}
+.q-card.is-ok { border-color: var(--ok-bd); background: #fbfffd; }
+.q-card.is-bad { border-color: var(--bad-bd); background: #fffbfb; }
+.q-card.hidden-ok { display: none; }
+.q-head { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 10px; }
+.q-num {
+  flex: 0 0 auto; width: 30px; height: 30px; border-radius: 50%;
+  background: var(--c-main, #1d5fd6); color: #fff;
+  font-weight: 800; font-size: 14px; display: inline-flex; align-items: center; justify-content: center;
+}
+.q-card.is-ok .q-num { background: var(--ok); }
+.q-card.is-bad .q-num { background: var(--bad); }
+.q-body { flex: 1; font-weight: 600; font-size: 16px; }
+.q-body p { margin: 0 0 6px; }
+.q-body p:last-child { margin-bottom: 0; }
+.q-badge {
+  flex: 0 0 auto; font-size: 12px; font-weight: 800; padding: 3px 9px; border-radius: 999px; display: none;
+}
+.q-card.is-ok .q-badge { display: inline-block; background: var(--ok-bg); color: var(--ok); }
+.q-card.is-bad .q-badge { display: inline-block; background: var(--bad-bg); color: var(--bad); }
+
+/* 객관식 큰 터치 버튼 */
+.opt-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; margin-top: 10px; }
+.opt-btn {
+  text-align: left; border: 2px solid var(--c-border-soft, #d8e5fa);
+  background: #fff; border-radius: 12px; padding: 11px 14px;
+  font-size: 15px; font-weight: 600; cursor: pointer;
+  display: flex; align-items: center; gap: 8px;
+}
+.opt-btn:hover { background: var(--c-tint, #f2f7ff); border-color: var(--c-main, #1d5fd6); }
+.opt-btn.picked { background: var(--c-tint2, #e5efff); border-color: var(--c-main, #1d5fd6); color: var(--c-dark, #163b85); }
+.opt-btn.ans-ok { background: var(--ok-bg); border-color: var(--ok); color: var(--ok); }
+.opt-btn.ans-bad { background: var(--bad-bg); border-color: var(--bad); color: var(--bad); }
+
+/* 입력 칸 */
+.in-box {
+  border: 2px solid var(--c-border, #b8d0f8); border-radius: 10px;
+  padding: 7px 11px; font-size: 16px; font-weight: 700; color: var(--c-ink, #1c2434);
+  background: #fff; min-width: 96px;
+}
+.in-box:focus { outline: none; border-color: var(--c-main, #1d5fd6); box-shadow: 0 0 0 3px rgba(29,95,214,.14); }
+.in-box.ok { border-color: var(--ok); background: var(--ok-bg); }
+.in-box.bad { border-color: var(--bad); background: var(--bad-bg); }
+.sa-wrap { display: flex; align-items: center; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+.sa-wrap input { flex: 1; min-width: 180px; max-width: 420px; }
+
+/* 연산·연습(drill) */
+.drill-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; margin-top: 10px; }
+.drill-row {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  padding: 9px 12px; border: 1.5px solid var(--c-border-soft, #d8e5fa);
+  border-radius: 10px; background: #fafcff; font-size: 16px; font-weight: 600;
+}
+.drill-no { font-size: 13px; color: var(--c-muted, #5c6a82); font-weight: 700; }
+
+/* O/X */
+.ox-row {
+  display: flex; align-items: center; gap: 10px; justify-content: space-between;
+  padding: 9px 12px; border-bottom: 1px dashed var(--c-border, #b8d0f8); flex-wrap: wrap;
+}
+.ox-row:last-child { border-bottom: 0; }
+.ox-btns { display: inline-flex; gap: 6px; }
+.ox-btn {
+  width: 48px; height: 38px; border-radius: 10px;
+  border: 2px solid var(--c-border, #b8d0f8); background: #fff;
+  font-size: 16px; font-weight: 800; cursor: pointer;
+}
+.ox-btn.picked { background: var(--c-main, #1d5fd6); border-color: var(--c-main, #1d5fd6); color: #fff; }
+.ox-btn.ans-ok { background: var(--ok); border-color: var(--ok); color: #fff; }
+.ox-btn.ans-bad { background: var(--bad); border-color: var(--bad); color: #fff; }
+
+/* 서술형·자가 확인 */
+.essay-area {
+  width: 100%; min-height: 86px; border: 2px solid var(--c-border, #b8d0f8);
+  border-radius: 12px; padding: 10px 12px; font-size: 15px; margin-top: 8px; resize: vertical;
+}
+.self-check { display: none; margin-top: 8px; gap: 8px; align-items: center; flex-wrap: wrap; }
+.self-check.open { display: flex; }
+
+/* 힌트·해설 */
+.q-foot { display: flex; align-items: center; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.hint-box {
+  display: none; margin-top: 8px; padding: 10px 13px; border-radius: 10px;
+  background: var(--hint-bg); border: 1.5px solid var(--hint-bd); color: #78350f; font-size: 14px;
+}
+.hint-box.open { display: block; }
+.sol-box {
+  display: none; margin-top: 8px; padding: 11px 14px; border-radius: 10px;
+  background: #f8fafc; border: 1.5px solid var(--c-border, #b8d0f8); font-size: 14px;
+}
+.sol-box.open { display: block; }
+
+/* 하단 채점 막대 */
+.bottom-bar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 35;
+  background: rgba(255,255,255,.96); border-top: 1px solid var(--c-border-soft, #d8e5fa);
+  padding: 10px 16px; display: flex; justify-content: center; gap: 10px; flex-wrap: wrap;
+}
+.bottom-bar .btn { min-width: 140px; justify-content: center; }
+
+/* 연습장(Canvas 오버레이) */
+.pad-overlay {
+  display: none; position: fixed; inset: 0; z-index: 60;
+  background: rgba(15,23,42,.38); align-items: flex-end; justify-content: center; padding: 14px;
+}
+.pad-overlay.open { display: flex; }
+.pad-sheet {
+  width: min(860px, 100%); height: min(56vh, 460px);
+  background: #fff; border-radius: 18px; overflow: hidden;
+  display: flex; flex-direction: column; box-shadow: 0 12px 36px rgba(15,23,42,.3);
+}
+.pad-bar {
+  padding: 8px 12px; background: #f8fafc; border-bottom: 1px solid #dbe2ec;
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+}
+.color-dot {
+  width: 26px; height: 26px; border-radius: 50%; border: 2px solid transparent; cursor: pointer;
+}
+.color-dot.on { border-color: #111; transform: scale(1.1); }
+canvas#scratchPad {
+  flex: 1; width: 100%; height: 100%; touch-action: none; cursor: crosshair; background: #fffef9;
+}
+
+.frac { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle; line-height: 1.05; margin: 0 2px; font-size: .88em; }
+.frac .num { border-bottom: 1.5px solid currentColor; padding: 0 2px; }
+.frac .den { padding: 0 2px; }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <span class="top-title">📝 {{ ws.title }}</span>
+  <span class="pill" id="progPill">총 {{ total_questions }}문제</span>
+  <div class="spacer"></div>
+  <button class="btn sm" id="padOpenBtn" type="button">✏️ 연습장 켜기</button>
+  <button class="btn sm primary" id="topGradeBtn" type="button">✅ 채점하기</button>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <div class="hero-bar">
+      <span>{{ ws.subject }}{% if ws.unit %} · {{ ws.unit }}{% endif %}</span>
+      <span>태블릿·PC 직접 풀기</span>
+    </div>
+    <div class="hero-main">
+      <h1>{{ ws.title }}</h1>
+      {% if ws.goals %}
+      <ul class="goals">{% for g in ws.goals %}<li>{{ g }}</li>{% endfor %}</ul>
+      {% endif %}
+    </div>
+  </section>
+
+  <section class="score-banner" id="scoreBanner" aria-live="polite">
+    <div class="score-top">
+      <div class="score-big" id="scoreBig">0 / {{ total_questions }}</div>
+      <div class="score-msg" id="scoreMsg"></div>
+    </div>
+    <div class="score-actions">
+      <button class="btn primary sm" id="retryWrongBtn" type="button" style="display:none">🔁 틀린 문제만 다시 풀기</button>
+      <button class="btn sm" id="showAllBtn" type="button" style="display:none">📋 전체 문제 다시 보기</button>
+      <button class="btn sm" id="resetAllBtn" type="button">🔄 처음부터 다시 풀기</button>
+    </div>
+  </section>
+
+  {% for b in blocks %}
+    {% if b.type == "section" %}
+      <h2 class="sec-title">{{ b.title_html|safe }}</h2>
+    {% elif b.type == "text" %}
+      <div class="info-box">{% if b.title %}<strong>{{ b.title_html|safe }}</strong>{% endif %}{{ b.body_html|safe }}</div>
+    {% elif b.type == "concept" %}
+      <div class="info-box">
+        <span class="info-tag">{{ b.title or "핵심 개념" }}</span>
+        {% for c in b.concepts %}
+        <div style="margin:4px 0">{% if c.term %}<b>{{ c.term|safe }}</b> : {% endif %}{{ c.desc|safe }}</div>
+        {% endfor %}
+      </div>
+    {% elif b.type == "reading" %}
+      <div class="info-box">
+        <span class="info-tag">{{ b.title or "읽기 자료" }}</span>
+        {{ b.body_html|safe }}
+        {% if b.source %}<div style="font-size:12.5px;color:#64748b;margin-top:6px">— {{ b.source }}</div>{% endif %}
+      </div>
+    {% elif b.type == "quote" %}
+      <div class="info-box" style="border-left:4px solid var(--c-main,#1d5fd6)">
+        {{ b.body_html|safe }}
+        {% if b.source %}<div style="font-size:12.5px;color:#64748b;margin-top:6px">— {{ b.source }}</div>{% endif %}
+      </div>
+    {% elif b.type == "table" and b.rows %}
+      <div class="info-box">
+        {% if b.title %}<strong>{{ b.title_html|safe }}</strong>{% endif %}
+        <table>
+          <thead><tr>{% for c in b.rows[0] %}<th>{{ c }}</th>{% endfor %}</tr></thead>
+          <tbody>{% for r in b.rows[1:] %}<tr>{% for c in r %}<td>{{ c }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+        </table>
+      </div>
+    {% elif b.type == "activity" %}
+      <div class="info-box">
+        <span class="info-tag">{{ b.title or "활동" }}</span>
+        {{ b.body_html|safe }}
+        {% if b.steps %}<ol>{% for s in b.steps %}<li>{{ s|safe }}</li>{% endfor %}</ol>{% endif %}
+      </div>
+    {% elif b.type == "diagram" and b.svg %}
+      <div class="info-box"><div class="dg-wrap">{{ b.svg|safe }}</div>{% if b.body_html %}<div style="text-align:center;font-size:13.5px;color:#475569">{{ b.body_html|safe }}</div>{% endif %}</div>
+    {% elif b.type == "image" and b.image %}
+      <div class="info-box"><div class="dg-wrap"><img src="{{ b.image }}" alt="{{ b.body }}"></div>{% if b.body_html %}<div style="text-align:center;font-size:13.5px;color:#475569">{{ b.body_html|safe }}</div>{% endif %}</div>
+    {% elif b.is_question %}
+      <section class="q-card" data-q="{{ b.num }}" data-type="{{ b.type }}">
+        <div class="q-head">
+          <span class="q-num">{{ b.num }}</span>
+          <div class="q-body">
+            {% if b.type == "fill_blank" %}
+              <p>{% for p in b.parts %}{% if p.t == "text" %}{{ p.html|safe }}{% else %}<input class="in-box fb-in" data-q="{{ b.num }}" style="width:{{ p.width }}ch" autocomplete="off" placeholder="답">{% endif %}{% endfor %}</p>
+            {% elif b.type == "ox" %}
+              <p>{{ b.title_html|safe if b.title_html else "맞으면 O, 틀리면 X를 고르세요." }}</p>
+            {% elif b.type == "drill" %}
+              <p>{{ b.title_html|safe if b.title_html else (b.body_html|safe if b.body_html else "다음 문제를 풀어 보세요.") }}</p>
+            {% else %}
+              {{ b.body_html|safe }}
+            {% endif %}
+          </div>
+          <span class="q-badge" data-badge="{{ b.num }}"></span>
+        </div>
+
+        {% if b.fig_svg %}
+          <div class="dg-wrap">{{ b.fig_svg|safe }}</div>
+        {% endif %}
+
+        {% if b.type == "multiple_choice" %}
+          <div class="opt-grid">
+            {% for opt in b.options %}
+            <button type="button" class="opt-btn" data-q="{{ b.num }}" data-opt="{{ loop.index0 }}">
+              <span>{{ opt.mark }}</span><span>{{ opt.html|safe }}</span>
+            </button>
+            {% endfor %}
+          </div>
+        {% elif b.type == "short_answer" %}
+          <div class="sa-wrap">
+            <strong>답</strong>
+            <input class="in-box sa-in" data-q="{{ b.num }}" autocomplete="off" placeholder="정답을 적어 보세요">
+          </div>
+        {% elif b.type == "drill" %}
+          <div class="drill-grid">
+            {% for row in b.drill_rows %}
+            {% set row_idx = loop.index0 %}
+            <div class="drill-row">
+              <span class="drill-no">({{ row.no }})</span>
+              {% for p in row.parts %}
+                {% if p.t == "text" %}<span>{{ p.html|safe }}</span>
+                {% else %}<input class="in-box dr-in" data-q="{{ b.num }}" data-row="{{ row_idx }}" style="width:{{ p.width }}ch" autocomplete="off">{% endif %}
+              {% endfor %}
+            </div>
+            {% endfor %}
+          </div>
+        {% elif b.type == "ox" %}
+          <div>
+            {% for row in b.ox_rows %}
+            <div class="ox-row">
+              <span>({{ row.no }}) {{ row.html|safe }}</span>
+              <span class="ox-btns">
+                <button type="button" class="ox-btn" data-q="{{ b.num }}" data-row="{{ loop.index0 }}" data-val="O">O</button>
+                <button type="button" class="ox-btn" data-q="{{ b.num }}" data-row="{{ loop.index0 }}" data-val="X">X</button>
+              </span>
+            </div>
+            {% endfor %}
+          </div>
+        {% elif b.type in ("essay", "drawing") %}
+          <textarea class="essay-area" data-q="{{ b.num }}" placeholder="여기에 생각이나 풀이를 적어 보세요. (그리기 문제는 오른쪽 위 '연습장'도 쓸 수 있어요)"></textarea>
+          <div class="self-check" data-self="{{ b.num }}">
+            <span style="font-size:13.5px;font-weight:700">모범 답안과 비교해 스스로 확인해 보세요:</span>
+            <button type="button" class="btn sm" data-self-pick="ok" data-q="{{ b.num }}">⭕ 잘 썼어요</button>
+            <button type="button" class="btn sm" data-self-pick="bad" data-q="{{ b.num }}">🔺 다시 볼래요</button>
+          </div>
+        {% endif %}
+
+        <div class="q-foot">
+          {% if b.hint %}
+          <button type="button" class="btn sm" data-hint-btn="{{ b.num }}">💡 힌트 보기</button>
+          {% endif %}
+          <button type="button" class="btn sm" data-sol-btn="{{ b.num }}" style="display:none">📖 정답·풀이</button>
+        </div>
+        {% if b.hint %}<div class="hint-box" data-hint-box="{{ b.num }}">💡 {{ b.hint }}</div>{% endif %}
+        <div class="sol-box" data-sol-box="{{ b.num }}">
+          <div><b>정답:</b> {{ b.display_answer or "(예시 답안 참고)" }}</div>
+          {% if b.solution_html %}<div style="margin-top:4px"><b>풀이:</b> {{ b.solution_html|safe }}</div>{% endif %}
+        </div>
+      </section>
+    {% endif %}
+  {% endfor %}
+</main>
+
+<div class="bottom-bar">
+  <button class="btn" id="padOpenBtn2" type="button">✏️ 연습장</button>
+  <button class="btn primary" id="gradeBtn" type="button">✅ 채점하기</button>
+</div>
+
+<div class="pad-overlay" id="padOverlay" role="dialog" aria-label="손가락·펜 연습장">
+  <div class="pad-sheet">
+    <div class="pad-bar">
+      <strong style="font-size:14px">✏️ 연습장 (손가락·펜·마우스로 계산해 보세요)</strong>
+      <div class="spacer"></div>
+      <button type="button" class="color-dot on" data-color="#111827" style="background:#111827" title="검정"></button>
+      <button type="button" class="color-dot" data-color="#1d5fd6" style="background:#1d5fd6" title="파랑"></button>
+      <button type="button" class="color-dot" data-color="#dc2626" style="background:#dc2626" title="빨강"></button>
+      <button type="button" class="btn sm" id="padEraserBtn">지우개</button>
+      <button type="button" class="btn sm" id="padClearBtn">모두 지우기</button>
+      <button type="button" class="btn sm primary" id="padCloseBtn">닫기</button>
+    </div>
+    <canvas id="scratchPad"></canvas>
+  </div>
+</div>
+
+<script>
+const META = {{ meta_json }};
+const state = { mc: {}, ox: {}, self: {}, graded: false };
+
+function norm(s) {
+  return String(s || "")
+    .trim()
+    .toLowerCase()
+    .replace(/,/g, "")
+    .replace(/\s+/g, "")
+    .replace(/[。\.!?]$/g, "");
+}
+function stripUnit(s) {
+  return norm(s).replace(/(개|명|원|권|장|마리|자루|송이|cm|mm|m|km|kg|g|ml|l|℃|°c|°|도|시|분|초|%|쪽|칸|묶음|봉지|상자|병|컵)$/i, "");
+}
+function matchAnswer(user, expected) {
+  const u = norm(user), e = norm(expected);
+  if (!u || !e) return false;
+  if (u === e) return true;
+  // 단위만 빼고 쓴 경우도 정답 인정 (예: '254장'에 '254')
+  const uu = stripUnit(u), ee = stripUnit(e);
+  if (uu && ee && /^\d+(?:[./]\d+)?$/.test(ee) && uu === ee) return true;
+  return false;
+}
+
+// 객관식 클릭
+document.querySelectorAll(".opt-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    const q = Number(btn.dataset.q), opt = Number(btn.dataset.opt);
+    state.mc[q] = opt;
+    document.querySelectorAll(`.opt-btn[data-q="${q}"]`).forEach(b => {
+      b.classList.toggle("picked", Number(b.dataset.opt) === opt);
+      b.classList.remove("ans-ok", "ans-bad");
+    });
+  });
+});
+
+// O/X 클릭
+document.querySelectorAll(".ox-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    const q = Number(btn.dataset.q), row = Number(btn.dataset.row), val = btn.dataset.val;
+    if (!state.ox[q]) state.ox[q] = {};
+    state.ox[q][row] = val;
+    document.querySelectorAll(`.ox-btn[data-q="${q}"][data-row="${row}"]`).forEach(b => {
+      b.classList.toggle("picked", b.dataset.val === val);
+      b.classList.remove("ans-ok", "ans-bad");
+    });
+  });
+});
+
+// 서술형 자가 확인
+document.querySelectorAll("[data-self-pick]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    const q = Number(btn.dataset.q), pick = btn.dataset.selfPick;
+    state.self[q] = pick === "ok";
+    const card = document.querySelector(`.q-card[data-q="${q}"]`);
+    card.classList.toggle("is-ok", pick === "ok");
+    card.classList.toggle("is-bad", pick !== "ok");
+    const badge = document.querySelector(`[data-badge="${q}"]`);
+    if (badge) badge.textContent = pick === "ok" ? "⭕ 잘 썼어요" : "🔺 다시 볼래요";
+    refreshBanner();
+  });
+});
+
+// 힌트·풀이 토글
+document.querySelectorAll("[data-hint-btn]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    const box = document.querySelector(`[data-hint-box="${btn.dataset.hintBtn}"]`);
+    if (box) box.classList.toggle("open");
+  });
+});
+document.querySelectorAll("[data-sol-btn]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    const box = document.querySelector(`[data-sol-box="${btn.dataset.solBtn}"]`);
+    if (box) box.classList.toggle("open");
+  });
+});
+
+function gradeAll() {
+  state.graded = true;
+  for (const m of META) {
+    const card = document.querySelector(`.q-card[data-q="${m.num}"]`);
+    if (!card) continue;
+    const badge = document.querySelector(`[data-badge="${m.num}"]`);
+    const solBtn = document.querySelector(`[data-sol-btn="${m.num}"]`);
+    const solBox = document.querySelector(`[data-sol-box="${m.num}"]`);
+    if (solBtn) solBtn.style.display = "inline-flex";
+
+    let ok = false;
+    if (m.type === "multiple_choice") {
+      const picked = state.mc[m.num];
+      ok = picked === m.correctIdx && m.correctIdx >= 0;
+      document.querySelectorAll(`.opt-btn[data-q="${m.num}"]`).forEach(b => {
+        const oi = Number(b.dataset.opt);
+        b.classList.remove("ans-ok", "ans-bad");
+        if (oi === picked) b.classList.add(ok ? "ans-ok" : "ans-bad");
+      });
+    } else if (m.type === "short_answer") {
+      const inp = document.querySelector(`.sa-in[data-q="${m.num}"]`);
+      ok = inp ? matchAnswer(inp.value, m.answer) : false;
+      if (inp) { inp.classList.toggle("ok", ok); inp.classList.toggle("bad", !ok); }
+    } else if (m.type === "fill_blank") {
+      const inps = [...document.querySelectorAll(`.fb-in[data-q="${m.num}"]`)];
+      ok = inps.length > 0 && inps.every((inp, idx) => {
+        const right = matchAnswer(inp.value, m.answers[idx]);
+        inp.classList.toggle("ok", right); inp.classList.toggle("bad", !right);
+        return right;
+      });
+    } else if (m.type === "drill") {
+      const inps = [...document.querySelectorAll(`.dr-in[data-q="${m.num}"]`)];
+      const flatAns = m.drill.flat();
+      let hits = 0;
+      inps.forEach((inp, idx) => {
+        const right = matchAnswer(inp.value, flatAns[idx]);
+        inp.classList.toggle("ok", right); inp.classList.toggle("bad", !right);
+        if (right) hits++;
+      });
+      ok = inps.length > 0 && hits === inps.length;
+    } else if (m.type === "ox") {
+      const pickedMap = state.ox[m.num] || {};
+      ok = m.ox.length > 0 && m.ox.every((ans, idx) => {
+        const pv = pickedMap[idx];
+        const right = pv && pv === ans;
+        document.querySelectorAll(`.ox-btn[data-q="${m.num}"][data-row="${idx}"]`).forEach(b => {
+          b.classList.remove("ans-ok", "ans-bad");
+          if (b.dataset.val === pv) b.classList.add(right ? "ans-ok" : "ans-bad");
+        });
+        return right;
+      });
+    } else if (m.type === "essay" || m.type === "drawing") {
+      const sc = document.querySelector(`[data-self="${m.num}"]`);
+      if (sc) sc.classList.add("open");
+      if (solBox) solBox.classList.add("open");
+      ok = !!state.self[m.num];
+      if (!(m.num in state.self)) {
+        card.classList.remove("is-ok", "is-bad");
+        if (badge) { badge.style.display = "inline-block"; badge.textContent = "스스로 확인"; }
+        continue;
+      }
+    }
+
+    card.classList.toggle("is-ok", ok);
+    card.classList.toggle("is-bad", !ok);
+    if (badge) badge.textContent = ok ? "⭕ 맞았어요" : "❌ 다시 해 봐요";
+    if (!ok && solBox) solBox.classList.add("open");
+  }
+  refreshBanner();
+  document.getElementById("scoreBanner").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function refreshBanner() {
+  const cards = [...document.querySelectorAll(".q-card")];
+  const total = cards.length;
+  const okCount = cards.filter(c => c.classList.contains("is-ok")).length;
+  const badCount = cards.filter(c => c.classList.contains("is-bad")).length;
+  const banner = document.getElementById("scoreBanner");
+  banner.classList.add("open");
+  document.getElementById("scoreBig").textContent = `${okCount} / ${total}`;
+  document.getElementById("progPill").textContent = `맞힌 문제 ${okCount} / ${total}`;
+  let msg = "💪 틀린 문제만 차근차근 다시 풀어 봐요!";
+  if (total > 0 && okCount === total) msg = "🌟 와! 모든 문제를 다 맞혔어요! 정말 대단해요!";
+  else if (okCount >= Math.ceil(total * 0.7)) msg = "👏 아주 잘했어요! 틀린 문제만 한 번 더 확인해 볼까요?";
+  document.getElementById("scoreMsg").textContent = msg;
+  document.getElementById("retryWrongBtn").style.display = badCount > 0 ? "inline-flex" : "none";
+}
+
+function retryWrong() {
+  document.querySelectorAll(".q-card").forEach(card => {
+    const q = Number(card.dataset.q);
+    if (card.classList.contains("is-ok")) {
+      card.classList.add("hidden-ok");
+      return;
+    }
+    card.classList.remove("is-bad");
+    card.querySelectorAll("input").forEach(inp => { inp.value = ""; inp.classList.remove("ok", "bad"); });
+    card.querySelectorAll(".opt-btn, .ox-btn").forEach(b => b.classList.remove("picked", "ans-ok", "ans-bad"));
+    delete state.mc[q]; delete state.ox[q]; delete state.self[q];
+    const sol = document.querySelector(`[data-sol-box="${q}"]`);
+    if (sol) sol.classList.remove("open");
+  });
+  document.getElementById("showAllBtn").style.display = "inline-flex";
+}
+
+function showAll() {
+  document.querySelectorAll(".q-card.hidden-ok").forEach(c => c.classList.remove("hidden-ok"));
+  document.getElementById("showAllBtn").style.display = "none";
+}
+
+function resetAll() {
+  state.mc = {}; state.ox = {}; state.self = {}; state.graded = false;
+  document.querySelectorAll(".q-card").forEach(c => c.classList.remove("is-ok", "is-bad", "hidden-ok"));
+  document.querySelectorAll("input, textarea").forEach(el => { el.value = ""; el.classList.remove("ok", "bad"); });
+  document.querySelectorAll(".opt-btn, .ox-btn").forEach(b => b.classList.remove("picked", "ans-ok", "ans-bad"));
+  document.querySelectorAll(".sol-box, .hint-box, .self-check").forEach(el => el.classList.remove("open"));
+  document.getElementById("scoreBanner").classList.remove("open");
+  document.getElementById("progPill").textContent = `총 ${META.length}문제`;
+}
+
+document.getElementById("gradeBtn").onclick = gradeAll;
+document.getElementById("topGradeBtn").onclick = gradeAll;
+document.getElementById("retryWrongBtn").onclick = retryWrong;
+document.getElementById("showAllBtn").onclick = showAll;
+document.getElementById("resetAllBtn").onclick = resetAll;
+
+// 연습장 Canvas
+const overlay = document.getElementById("padOverlay");
+const canvas = document.getElementById("scratchPad");
+const ctx = canvas.getContext("2d");
+let drawing = false, penColor = "#111827", penWidth = 3, erasing = false;
+
+function resizePad() {
+  const rect = canvas.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  const img = canvas.width ? ctx.getImageData(0, 0, canvas.width, canvas.height) : null;
+  canvas.width = rect.width; canvas.height = rect.height;
+  if (img) ctx.putImageData(img, 0, 0);
+}
+function openPad() { overlay.classList.add("open"); setTimeout(resizePad, 20); }
+document.getElementById("padOpenBtn").onclick = openPad;
+document.getElementById("padOpenBtn2").onclick = openPad;
+document.getElementById("padCloseBtn").onclick = () => overlay.classList.remove("open");
+document.getElementById("padClearBtn").onclick = () => ctx.clearRect(0, 0, canvas.width, canvas.height);
+document.getElementById("padEraserBtn").onclick = () => { erasing = !erasing; document.getElementById("padEraserBtn").classList.toggle("primary", erasing); };
+document.querySelectorAll(".color-dot").forEach(d => {
+  d.onclick = () => {
+    erasing = false; document.getElementById("padEraserBtn").classList.remove("primary");
+    penColor = d.dataset.color;
+    document.querySelectorAll(".color-dot").forEach(x => x.classList.toggle("on", x === d));
+  };
+});
+function pt(e) {
+  const r = canvas.getBoundingClientRect();
+  return { x: e.clientX - r.left, y: e.clientY - r.top };
+}
+canvas.addEventListener("pointerdown", e => {
+  drawing = true; canvas.setPointerCapture(e.pointerId);
+  const p = pt(e); ctx.beginPath(); ctx.moveTo(p.x, p.y);
+});
+canvas.addEventListener("pointermove", e => {
+  if (!drawing) return;
+  const p = pt(e);
+  ctx.lineCap = "round"; ctx.lineJoin = "round";
+  ctx.strokeStyle = erasing ? "#fffef9" : penColor;
+  ctx.lineWidth = erasing ? 20 : penWidth;
+  ctx.lineTo(p.x, p.y); ctx.stroke();
+});
+canvas.addEventListener("pointerup", () => { drawing = false; });
+canvas.addEventListener("pointercancel", () => { drawing = false; });
+</script>
+</body>
+</html>
