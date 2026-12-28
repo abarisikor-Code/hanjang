@@ -1,0 +1,26 @@
+{% extends "family_base.html.j2" %}
+{% block style %}
+@page{size:A4 landscape;margin:0}
+.paper{width:297mm;height:209.8mm;margin:auto;background:white;display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(2,1fr);position:relative}
+article{border:.15mm dashed #9caeb4;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:6mm;text-align:center;position:relative;padding:9mm}
+article:nth-child(-n+4){transform:rotate(180deg)}article:nth-child(odd){background:#f1f9f6}
+article b{color:#00665b;font-size:15pt}article div{font-size:14pt;line-height:1.45;font-weight:700}article small{font-size:12pt}
+article i{position:absolute;bottom:7mm;font-size:10pt;font-style:normal}.cover{box-shadow:inset 0 0 0 3mm white,inset 0 0 0 4mm #145757;border-radius:6mm}
+.cover div{font-size:20pt}.cut{position:absolute;top:50%;left:25%;width:50%;border-top:.55mm solid #222}.words b{font-size:30pt}
+@media screen{.paper{transform-origin:top left}.preview{overflow:auto;width:100%}}
+@media print{.paper{break-inside:avoid;print-color-adjust:exact}}
+{% endblock %}
+{% block body %}
+<main class="panel screen"><span class="tag">한장　/　오려 접는 작은 책</span><h1>{{ title }}</h1>
+<p>① A4 가로로 한 면만 인쇄해요. 머리글·바닥글을 끄고 실제 크기를 선택하세요.<br>
+② 점선을 따라 접었다 펴요. 어른과 함께 가운데 굵은 선만 잘라요.<br>
+③ 그림이 밖으로 보이게 긴 변끼리 맞대어 접어요. 양끝을 가운데로 밀어 가위집이 마름모가 되게 해요.<br>
+④ 십자 모양이 되면 1쪽 표지가 앞으로 오게 포개요.</p><button class="primary" onclick="print()">미니북 인쇄</button></main>
+<div class="preview"><div class="paper">{% for num in order %}{% set page = pages[num-1] %}
+<article class="{{ 'cover' if num == 1 else 'words' if title == '영단어' and num != 8 else '' }}"><b>{{ page[0] }}</b><div>{{ page[1] }}</div><small>{{ page[2] }}</small><i>{{ num }}</i></article>
+{% endfor %}<span class="cut"></span></div></div>
+<script>
+function fit(){const p=document.querySelector('.paper');p.style.zoom=matchMedia('print').matches?1:Math.min(1,innerWidth/1124)}
+fit();onresize=fit;onbeforeprint=()=>document.querySelector('.paper').style.zoom=1;onafterprint=fit;
+</script>
+{% endblock %}

@@ -1,0 +1,87 @@
+{% extends "family_base.html.j2" %}
+{% block style %}
+main{text-align:center}#field{height:100dvh;display:grid;grid-template-rows:1fr auto 1fr;gap:4px;padding:5px}
+.side{display:flex;flex-direction:column;gap:6px;align-items:center;min-height:0;background:white;padding:8px;border-radius:18px}
+.side:first-child{transform:rotate(180deg);background:#fff7e5}.side:last-child{background:#e3f7f1}
+.question{width:100%;max-width:900px;flex:1;min-height:0;overflow:auto;text-align:center;font-size:clamp(17px,2.6vh,28px);white-space:pre-line}
+.question svg,.question img{display:block;margin:auto;max-width:100%;max-height:18vh}
+.actions{width:min(100%,850px);display:flex;gap:6px;flex-wrap:wrap;overflow:auto;max-height:48%}
+.actions button{flex:1 1 38%;padding:8px;font-size:1.08rem}
+#bar{justify-content:center;background:#18354a;color:white;border-radius:14px;padding:5px;font-weight:bold}
+#bar button{padding:4px 10px;min-height:36px;color:#18354a}.side strong{font-size:.94em}
+details{padding:6px;text-align:left;font-size:.85em}summary{cursor:pointer;color:#006b5d}
+progress{accent-color:#fbb84b;width:80px}#field [disabled]{opacity:.5}#intro button{margin:6px}
+{% endblock %}
+{% block body %}
+<main id="intro" class="panel"><span class="tag">한장　/　마주 앉아 둘이서</span><h1>{{ title }}</h1>
+<p>태블릿 위쪽은 어른, 아래쪽은 아이예요. 답을 먼저 누르세요.<br>직접 말하는 문제는 먼저 버튼을 누르고 답을 말한 뒤 함께 확인해요.</p>
+<p><label><input id="delay" type="checkbox" checked> 대결에서 아이 먼저 시작하기 · 어른은 1.5초 뒤</label></p>
+<button id="duel" class="primary">⚔️ 점수 대결</button><button id="team">🐉 함께 용을 물리쳐요</button>
+<p class="muted">한 문제에 한 번씩 도전해요. 둘 다 놓친 문제는 협동 모드에서 다시 만나요.</p></main>
+<div id="field" hidden>{% for who in ["어른","아이"] %}<section class="side"><strong>{{ who }}</strong><div class="question"></div><div class="actions"></div></section>
+{% if loop.first %}<div id="bar" class="row"><span id="state"></span><progress id="hp"></progress><button id="home">처음</button></div>{% endif %}{% endfor %}</div>
+<main id="end" hidden class="panel"><span class="tag">오늘의 기록</span><h1 id="result"></h1><p id="scores"></p><button onclick="location.reload()">다시 놀기</button></main>
+<template id="materials">{% for ref in refs %}<div><b>{{ ref.title|plain }}</b><div>{{ ref.body|plain }}</div>
+{% for row in ref.rows %}<p>{{ row|join('　')|plain }}</p>{% endfor %}
+{% for line in ref.items %}<div>{{ line|plain }}</div>{% endfor %}
+{% if ref.diagram %}{{ diagram(ref.diagram) }}{% endif %}{% if ref.image %}<img src="{{ ref.image }}" alt="문제 자료">{% endif %}</div>{% endfor %}</template>
+{% for c in cards %}<template class="problem"><div>{{ c.text|plain }}</div>{% if c.figure %}{{ c.figure }}{% endif %}<b>{{ c.line|plain }}</b></template>{% endfor %}
+<script>
+const $=id=>document.getElementById(id), sides=[...document.querySelectorAll('.side')], problems=document.querySelectorAll('.problem');
+const cards=[{% for c in cards %}{answer:{{ c.answer|tojson }},options:{{ c.options|tojson }},refs:{{ c.refs }}},{% endfor %}];
+let coop, queue, score, tried, turn, locked, unlock, missed;
+function button(box,label,fn){const b=document.createElement('button');b.textContent=label;b.onclick=fn;box.append(b);return b}
+function show(id){for(const k of ['field','end','intro']) $(k).hidden=k!==id}
+function start(team){coop=team;queue=cards.map((_,i)=>i);score=[0,0];missed=0;show('field');next()}
+function next(){
+ clearTimeout(unlock);turn=queue.shift();tried=[false,false];locked=false;
+ if(turn===undefined){
+   show('end');$('result').textContent=coop?'🏆 함께 용을 물리쳤어요!':score[0]===score[1]?'멋진 무승부!':(score[0]>score[1]?'어른':'아이')+' 승리!';
+   $('scores').textContent='어른 '+score[0]+'점　·　아이 '+score[1]+'점　·　함께 놓친 횟수 '+missed;return
+ }
+ const c=cards[turn];$('state').textContent=coop?'🐉 용의 힘 '+(queue.length+1)+' / '+cards.length:(turn+1)+' / '+cards.length+'　⚔️ 대결';
+ $('hp').hidden=!coop;$('hp').max=cards.length;$('hp').value=queue.length+1;
+ sides.forEach((s,i)=>{
+   s.firstElementChild.textContent=['어른','아이'][i]+'　'+score[i]+'점';
+   const q=s.children[1],a=s.children[2];q.replaceChildren();a.replaceChildren();
+   if(c.refs){const d=document.createElement('details'),t=document.createElement('summary');t.textContent='앞 자료 보기';d.append(t);
+     for(const ref of [...$('materials').content.children].slice(0,c.refs))d.append(ref.cloneNode(true));q.append(d)}
+   q.append(problems[turn].content.cloneNode(true));q.scrollTop=0;
+   if(c.options.length)c.options.forEach(x=>button(a,x,()=>answer(i,x===c.answer)));
+   else button(a,'🙋 먼저 말할게요',()=>buzz(i)).className='primary';
+   if(!coop&&!i&&$('delay').checked){
+     const buttons=[...a.children];buttons.forEach(b=>b.disabled=true);s.firstElementChild.textContent+=' · 잠깐!';
+     unlock=setTimeout(()=>{if(!locked){buttons.forEach(b=>b.disabled=false);s.firstElementChild.textContent='어른　'+score[0]+'점'}},1500)
+   }
+ })
+}
+function buzz(i){
+ if(locked)return;locked=true;clearTimeout(unlock);
+ sides.forEach(s=>s.children[2].replaceChildren());
+ button(sides[i].children[2],'답을 말했어요 · 확인',()=>{
+   sides.forEach(s=>s.children[1].textContent=cards[turn].answer||'함께 답을 정해 보세요.');
+   const a=sides[i].children[2];a.replaceChildren();
+   button(a,'맞았어요',()=>finish(i));button(a,'다시 연습',()=>finish(-1))
+ })
+}
+function answer(i,correct){
+ if(locked||tried[i])return;
+ if(correct)return finish(i);
+ tried[i]=true;sides[i].children[2].textContent='아쉬워요! 상대 차례예요.';
+ if(tried.every(Boolean))finish(-1)
+}
+function finish(i){
+ locked=true;clearTimeout(unlock);
+ if(i>=0)score[i]++;else{missed++;if(coop)queue.push(turn)}
+ if(coop){
+   $('hp').value=queue.length;
+   $('state').textContent=queue.length?'🐉 용의 힘 '+queue.length+' / '+cards.length:'🏆 용을 물리쳤어요!'
+ }
+ const msg=i<0?'한 번 더 살펴봐요':(coop?'🐉 힘이 줄었어요! ': '⭐ ')+['어른','아이'][i]+' +1';
+ sides.forEach(s=>{s.firstElementChild.textContent=msg;const a=s.children[2];a.replaceChildren();
+   const p=document.createElement('div');p.textContent='답 · '+(cards[turn].answer||'함께 확인');a.append(p);
+   button(a,queue.length?'다음 문제':'결과 보기',next).className='primary'})
+}
+$('home').onclick=()=>{clearTimeout(unlock);show('intro')};$('duel').onclick=()=>start(false);$('team').onclick=()=>start(true);
+</script>
+{% endblock %}

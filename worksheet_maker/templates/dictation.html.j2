@@ -1,0 +1,91 @@
+{% extends "family_base.html.j2" %}
+{% block style %}
+@page{size:A4 portrait;margin:10mm}
+#paper{width:188mm;margin:auto;background:white;padding:1mm}
+#paper h1{font-size:17pt;margin:0 0 3mm}#paper header{display:flex;justify-content:space-between;align-items:center}
+.line{display:grid;grid-template-columns:7mm auto;align-items:center;break-inside:avoid;margin-bottom:2.5mm}
+.cells{display:grid;grid-template-columns:repeat({{ cols }},1fr);border-left:1px solid #699591;border-top:1px solid #699591}
+.cells span{height:11mm;display:grid;place-items:center;border-right:1px solid #699591;border-bottom:1px solid #699591;color:#bababa;font-size:{{ 14 if cols>19 else 18 }}pt;print-color-adjust:exact}
+#sheet{overflow:auto}#tasks section{margin:12px 0;padding-top:12px;border-top:1px solid #ddd}
+input[type=text]{min-width:8em;flex:1;border:1px solid #8eaaa4;border-radius:10px;padding:.75em;font-size:1.1rem}
+mark{background:#ffe4df;color:#a82214;font-weight:bold;border-bottom:2px solid #c23915}.check{line-height:1.8;white-space:pre-wrap}
+#score{font-weight:bold}.check:empty{display:none}
+@media screen{ #sheet{display:none}body.preview #sheet{display:block}body.preview #exam{display:none}}
+{% endblock %}
+{% block body %}
+<main class="panel screen"><span class="tag">한장　/　듣고 쓰기</span><h1>{{ title }}</h1>
+<div class="row"><button onclick="document.body.classList.toggle('preview')">시험 ↔ 연습지 보기</button>
+<button onclick="print()">따라 쓰기 인쇄</button></div>
+<div id="exam"><p>두 번씩 듣고 적어 보세요. 띄어쓰기와 문장 부호도 확인해요.</p>
+<p class="muted" id="voice" role="status">한국어 음성 설정에 따라 인터넷이 필요할 수 있어요. 소리가 안 나면 연습지를 보고 가족이 읽어 주세요.</p>
+<form id="tasks" autocomplete="off">{% for line in lines %}<section><div class="row">
+<button type="button" class="listen">🔊 {{ loop.index }}번 듣기</button>
+<input type="text" aria-label="{{ loop.index }}번 답" spellcheck="false" maxlength="64" autocorrect="off" placeholder="여기에 적어요"></div><div class="check"></div></section>{% endfor %}
+<p id="score" role="status"></p><div class="row"><button class="primary">채점하기</button><button type="button" onclick="location.reload()">처음부터</button></div>
+</form></div></main>
+<div id="sheet"><div id="paper"><header><h1>{{ title }} · 한 번 따라 쓰고 한 번 혼자 써요</h1>이름 ______________</header>
+{% for line in lines %}<div class="line"><b>{{ loop.index }}</b><div class="cells">{% for ch in line.ljust(cols) %}<span>{{ ch }}</span>{% endfor %}{% for _ in range(cols) %}<span></span>{% endfor %}</div></div>{% endfor %}
+</div></div>
+<script>
+const lines={{ lines|tojson }},voice=document.getElementById('voice'),synth=window.speechSynthesis;
+let epoch=0;
+function speak(i){
+ const id=++epoch,fail=()=>{if(epoch===id)voice.textContent='한국어 음성을 재생하지 못했어요. 기기 음성 설정을 확인하거나 가족에게 읽어 달라고 하세요.'};
+ if(!synth||!window.SpeechSynthesisUtterance)return fail();
+ synth.cancel();
+ function read(pass){
+   if(epoch!==id)return;
+   const u=new SpeechSynthesisUtterance(lines[i]);u.lang='ko-KR';u.rate=.76;
+   const ko=synth.getVoices().find(v=>v.lang.startsWith('ko')&&v.localService);if(ko)u.voice=ko;
+   voice.textContent=(i+1)+'번 · '+pass+'번째 듣기';
+   u.onerror=fail;u.onend=()=>{if(epoch!==id)return;if(pass===1)setTimeout(()=>read(2),850);else voice.textContent='다 들었어요. 다시 듣고 싶으면 한 번 더 눌러요.'};
+   synth.speak(u)
+ }
+ read(1)
+}
+// 최소 편집 거리로 정렬해 빠진 공백 하나 때문에 뒷글자가 전부 틀리지 않도록 한다.
+function diff(a,b){
+ const x=Array.from(a.normalize('NFC')),y=Array.from(b.normalize('NFC'));
+ const d=Array.from({length:x.length+1},(_,i)=>Array.from({length:y.length+1},(_,j)=>i+j));
+ for(let i=1;i<=x.length;i++)for(let j=1;j<=y.length;j++)
+ d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(x[i-1]===y[j-1]?0:1));
+ let i=x.length,j=y.length;const out=[];
+ while(i||j){
+   if(i&&j&&x[i-1]===y[j-1])out.push([x[--i],y[--j],false]);
+   else if(i&&j&&d[i][j]===d[i-1][j-1]+1)out.push([x[--i],y[--j],true]);
+   else if(i&&d[i][j]===d[i-1][j]+1)out.push([x[--i],'',true]);
+   else out.push(['',y[--j],true])
+ }
+ return out.reverse()
+}
+const sections=[...document.querySelectorAll('#tasks section')],score=document.getElementById('score');
+sections.forEach((s,i)=>{
+ const input=s.querySelector('input');
+ s.querySelector('button').onclick=()=>{input.focus();speak(i)};
+ input.oninput=()=>{s.querySelector('.check').replaceChildren();score.textContent='수정한 뒤 다시 채점해 주세요.'}
+});
+function stem(ch){const n=ch.charCodeAt(0)-44032;return n>=0&&n<11172?Math.floor(n/28):-1}
+document.getElementById('tasks').onsubmit=e=>{
+ e.preventDefault();let right=0;
+ sections.forEach((s,i)=>{
+   const box=s.querySelector('.check'),pairs=diff(s.querySelector('input').value,lines[i]);box.replaceChildren();
+   if(!pairs.some(p=>p[2])){right++;box.textContent='🌟 정확해요!';return}
+   for(const k of [0,1]){
+     const row=document.createElement('div');row.textContent=k?'바른 글　':'내가 쓴 글　';
+     for(const p of pairs){
+       const t=document.createElement(p[2]?'mark':'span');t.textContent=p[2]?(p[k]===' '?'␣':p[k]||'▯'):p[k];row.append(t)
+     }
+     box.append(row)
+   }
+   const hints=new Set();
+   for(const [a,b,bad] of pairs)if(bad){
+     if(a===' '||b===' ')hints.add('띄어쓰기(␣)');
+     else if(stem(a)>=0&&stem(a)===stem(b))hints.add('받침');
+     else hints.add('글자·문장 부호')
+   }
+   box.append([...hints].join(' · ')+' 확인해요.')
+ });
+ score.textContent=lines.length+'문장 중 '+right+'문장을 정확히 썼어요. 빨간 부분을 확인하세요.';sections.find(s=>s.querySelector('mark'))?.scrollIntoView({block:'center'})
+};
+</script>
+{% endblock %}

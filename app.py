@@ -43,6 +43,7 @@ def _fresh_worksheet_modules() -> None:
 _fresh_worksheet_modules()
 
 from worksheet_maker import arithmetic, classroom, clinic, curriculum, daily_mix, diagnostics, diagrams, docform, extract, forms, hwpx, images, illustration, inspect_ws, interactive, kinds, llm, missions, playpack, progress_card, recovery, scenery, subjects as subject_engine, vault, verify, weekly_pack
+from worksheet_maker import family, photo_check
 from worksheet_maker.render import LEVELS, PER_PAGE, grade_level, level_key, render
 from worksheet_maker.saved import LoadError, unpack
 from worksheet_maker.schema import BLOCK_TYPES, IMAGE_SIZES, QUESTION_TYPES, Block, Worksheet
@@ -205,6 +206,20 @@ div[data-testid="stButton"] button p { font-size: 1rem; }
 .hj-step span.on { background:#ff4b4b; color:#fff; font-weight:700; }
 .hj-step span.done { background:#ffe3e3; color:#c33; }
 .hj-card-emoji { font-size: 2.6rem; line-height: 1.1; }
+.hj-flow {
+    display: flex; align-items: center; gap: .55rem .75rem; flex-wrap: wrap;
+    padding: .65rem .95rem; margin: .25rem 0 .6rem;
+    border-radius: 12px; border: 1px solid rgba(15, 118, 110, 0.22);
+    background: rgba(15, 118, 110, 0.06); font-size: .95rem; line-height: 1.4;
+}
+.hj-flow-item { display: inline-flex; align-items: center; gap: .4rem; }
+.hj-flow-num {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 1.35rem; height: 1.35rem; border-radius: 99px;
+    background: #0f766e; color: #fff; font-size: .8rem; font-weight: 700; flex: 0 0 auto;
+}
+.hj-flow-sub { opacity: .75; font-size: .86rem; }
+.hj-flow-arr { opacity: .45; font-weight: 700; }
 """ + progress_card.CSS + "</style>",
     unsafe_allow_html=True,
 )
@@ -241,6 +256,7 @@ def _new_id() -> str:
 
 
 def set_worksheet(ws: Worksheet) -> None:
+    st.session_state.pop("photo_report", None)
     st.session_state.pop("manual_answers", None)
     st.session_state.pop("math_set", None)
     st.session_state.pop("recovery_off", None)
@@ -2553,9 +2569,69 @@ def math_panel():
     st.caption("문제를 직접 고치면 그림과 정답·풀이도 확인해 주세요. 자동으로 바뀌지 않아요.")
 
 
+def family_tools(grade):
+    with st.expander("🎮 60초 콤보 · 📖 접는 미니북 · ✍️ 받아쓰기"):
+        mode = st.radio("집에서 무엇을 해 볼까요?", ["60초 콤보", "8쪽 미니북", "받아쓰기"],
+                        horizontal=True, key="family_mode")
+        st.caption(f"위에서 고른 {grade}학년 기준이에요. 받은 HTML 파일을 브라우저로 열어 주세요.")
+        if mode == "60초 콤보":
+            topic = st.selectbox("연습할 내용", family.arcade_topics(grade), key=f"speed_{grade}")
+            st.caption("보기 네 개 중 하나를 눌러요. 최고 기록은 저장을 허용하는 브라우저에만 남아요.")
+            html = family.arcade(grade, topic)
+        elif mode == "8쪽 미니북":
+            topic = st.selectbox("책 종류", family.books(grade), key=f"book_{grade}")
+            table = st.selectbox("몇 단?", range(2, 10)) if topic == "구구단" else 2
+            st.caption("A4 가로 한 면에 인쇄해요. 접는 순서도 파일에 들어 있어요. 핵심 수첩은 기초 복습용이에요.")
+            html = family.minibook(grade, topic, table)
+        else:
+            lines = st.text_area("연습할 문장 · 학년별 예시를 지우고 급수표를 붙여 넣어도 돼요",
+                                 family.DICTATION[grade].replace("|", "\n"), height=220, key=f"dict_{grade}")
+            st.caption("한 줄에 24자까지, 최대 10줄이에요. 이름 등 개인정보를 빼 주세요. 한국어 음성이 있는 기기에서 두 번씩 읽어 줘요.")
+            try:
+                html = family.dictation(grade, lines)
+            except ValueError as exc:
+                st.info(str(exc))
+                return
+        st.download_button(f"{mode} 파일 받기", html, file_name=f"한장_{grade}학년_{mode}.html",
+                           mime="text/html", type="primary", width="stretch", on_click="ignore")
+
+
+def _home_guide() -> None:
+    """첫 화면 상단: 3단계 한 줄 흐름 띠 + 상황별 30초 간단 매뉴얼(접이식)."""
+    st.html(
+        '<div class="hj-flow" role="note" aria-label="한장 3단계 사용 흐름">'
+        '<span class="hj-flow-item"><span class="hj-flow-num">1</span>'
+        '<strong>학년 고르고 바로 만들기</strong> <span class="hj-flow-sub">(키 없이 10초)</span></span>'
+        '<span class="hj-flow-arr">→</span>'
+        '<span class="hj-flow-item"><span class="hj-flow-num">2</span>'
+        '<strong>문제 확인·고치기</strong> <span class="hj-flow-sub">(그림·정답 자동)</span></span>'
+        '<span class="hj-flow-arr">→</span>'
+        '<span class="hj-flow-item"><span class="hj-flow-num">3</span>'
+        '<strong>인쇄 · 태블릿 풀기 · 가족 대결</strong></span>'
+        '</div>'
+    )
+    with st.expander("📖 처음 오셨나요? 30초 간단 사용법 (이럴 땐 이걸 누르세요)", expanded=False):
+        st.markdown(
+            "| 지금 하고 싶은 일 | 여기 누르세요 | AI 키 |\n"
+            "|---|---|---|\n"
+            "| ⏱️ **오늘 10분만** 가볍게 시키기 | **🎯 오늘 10분 추천 1장 바로 만들기** | 필요 없음 |\n"
+            "| 📚 **과목·단원 · 융합 미션 · 5일치 · 보드게임** | **⚡ 과목·5일치·보드게임 고르기 →** | 필요 없음 |\n"
+            "| 🎮 **60초 콤보 · 8쪽 미니북 · 받아쓰기** | **🎮 60초 콤보 · 📖 접는 미니북 · ✍️ 받아쓰기** | 필요 없음 |\n"
+            "| ✨ **원하는 주제로 자유롭게** 만들기 | **💬 말로 주문하기** 또는 **📘 한 과목 · 🔗 융합** | 무료 키 필요 |\n"
+            "| 📸 **틀린 문제 쌍둥이 · 종이 사진 채점** | **📂 내 자료로 만들기** · 완성 화면 **🏠 아이와 함께 풀기** | 무료 키 필요 |"
+        )
+        st.markdown(
+            "**만든 다음에는 이렇게 써요**  \n"
+            "- **🖨️ 종이 인쇄·PDF**: 완성 화면에서 **💾 인쇄·저장용 파일 받기** → 받은 HTML 파일을 열어 인쇄(`PDF로 저장` 가능)  \n"
+            "- **📱 프린터 없이 활용**: 완성 화면의 **🏠 아이와 함께 풀기**에서 태블릿 직접 풀기·엄마 vs 아이 대결·오답 클리닉·사진 채점을 바로 쓸 수 있어요.  \n"
+            "- **📚 다시 열기**: 만든 학습지는 이 브라우저의 **이 기기 보관함**(아래)에 최대 12장까지 자동 저장돼요."
+        )
+
+
 def page_home() -> None:
     st.markdown("# 📝 한장")
     st.caption("초등 1~6학년 아이와 집에서 바로 뽑아 푸는 A4 학습지와 정답지")
+    _home_guide()
     tab_copy()
     with st.container(border=True):
         st.markdown("### ⚡ AI 키 없이 바로 만들기")
@@ -2577,6 +2653,7 @@ def page_home() -> None:
             st.rerun()
         q3.button("⚡ 과목·5일치·보드게임 고르기 →", key="home_math", width="stretch",
                   on_click=go, args=("math",))
+        family_tools(quick_g)
     st.markdown("#### ✨ AI로 자유 주제 학습지 만들기 (선택 · 무료 키 필요)")
     if not api_key:
         with st.expander("🔑 처음이신가요? 무료 Gemini API 키 넣는 방법 (한 번만 하면 돼요)", expanded=False):
@@ -2625,10 +2702,12 @@ def page_home() -> None:
             kind, msg = ss.pop("open_msg")
             (st.success if kind == "success" else st.error)(msg)
     with c2.container(border=True):
-        st.markdown("**처음이세요? 이렇게 쓰면 편해요**")
-        st.markdown("1. **키 없이 바로 쓰기**: 맨 위 **⚡ 과목별 바로 만들기**를 누르면 10초 만에 완성돼요.  \n"
-                    "2. **자유 주제로 만들기**: 왼쪽에 무료 Gemini API 키를 넣고 **말로 주문하기**나 카드를 골라 보세요.  \n"
-                    "3. 완성 화면에서 문제를 다듬고 **🏠 아이와 함께 풀기** 또는 **💾 저장·인쇄**로 바로 활용하세요.")
+        st.markdown("**❓ 자주 묻는 질문**")
+        st.markdown(
+            "- **API 키가 꼭 필요한가요?** 아니요! 맨 위 **⚡ AI 키 없이 바로 만들기**와 **🎮 60초 콤보·미니북·받아쓰기**는 키 없이 바로 쓸 수 있어요.  \n"
+            "- **종이 인쇄나 PDF는 어떻게 하나요?** 완성 화면에서 **💾 인쇄·저장용 파일 받기**로 받은 HTML을 열어 인쇄(`PDF로 저장`)하세요.  \n"
+            "- **만든 학습지는 어디에 남나요?** 서버에는 저장되지 않고, 지금 쓰는 브라우저의 **이 기기 보관함**에만 최대 12장 보관돼요."
+        )
         if ss.ws["blocks"]:
             st.button(f"✏️ 만들던 학습지 계속하기 — '{ss.ws['title']}'", width="stretch", on_click=go, args=("result",))
 
@@ -3431,9 +3510,69 @@ def board_view(ws: Worksheet) -> None:
     st.iframe(board_html, height=760)
 
 
+def photo_view(ws):
+    if st.button("← 학습지 편집으로"):
+        ss.pop("photo_report", None)
+        ss.result_view = "edit"
+        st.rerun()
+    st.subheader("📸 종이 학습지 사진 채점")
+    st.text(ws.title)
+    st.warning("이 학습지의 문제 번호와 쓴 답이 보이도록 한 쪽만 찍어 주세요. 이름·학교·얼굴 등 개인을 알아볼 수 있는 정보는 먼저 가려 주세요.")
+    st.caption("사진은 올리면 한장 서버로 전송돼요. 채점 버튼을 눌러야 사진과 문항·정답이 Google Gemini로 전송돼요. "
+               "무료 서비스에서는 사람이 검토하거나 제품 개선에 사용할 수 있어요. [구글 약관](https://ai.google.dev/gemini-api/terms#unpaid-services)")
+    if not api_key.strip():
+        st.info("사진 채점에는 Gemini API 키가 필요해요. 키 없이 복습하려면 편집 화면의 ‘아이와 함께 풀기’에서 틀린 번호를 직접 골라 주세요.")
+        return
+    upload = st.file_uploader("학습지 사진 한 장 (15MB 이하)", type=["jpg", "jpeg", "webp", "png"],
+                              key=f"paper_{ss.rev}", on_change=lambda: ss.pop("photo_report", None))
+    if not upload:
+        return
+    try:
+        photo = photo_check.clean_photo(upload.getvalue())
+    except ValueError as exc:
+        st.error(str(exc))
+        return
+    signature = hashlib.sha256(photo + ws.model_dump_json().encode()).hexdigest()
+    st.image(photo, width=360)
+    consent = st.checkbox("개인정보를 지웠고, 위 사진과 문제·정답을 Google Gemini에 보내 채점하는 데 동의해요.",
+                          key="send_photo_" + signature)
+    if st.button("사진 판독하고 채점하기", disabled=not consent, type="primary"):
+        ss.pop("photo_report", None)
+        try:
+            with ai_status("손글씨를 읽고 원래 정답과 비교하는 중"):
+                report = photo_check.read_photo(ws, photo, api_key=api_key, model=model)
+        except llm.AnalyzeError as exc:
+            st.error(str(exc))
+            return
+        ss.photo_report = signature, report, _new_id()
+    if not consent or not ss.get("photo_report") or ss.photo_report[0] != signature:
+        return
+    _, report, run = ss.photo_report
+    wrong = [r["번호"] for r in report if r["판정"] == photo_check.WRONG]
+    good = sum(r["판정"] == photo_check.RIGHT for r in report)
+    st.markdown(f"**⭕ 정답 {good}개　❌ 오답 {len(wrong)}개　🔎 확인 필요 {len(report)-good-len(wrong)}개**")
+    st.caption("사진 밖 문항·흐린 글씨·서술형은 직접 확인해요. 손글씨 판독과 원인 추정이 틀릴 수 있어요.")
+    st.dataframe(report, hide_index=True, width="stretch")
+    if all(row["판정"] == photo_check.CHECK for row in report):
+        st.info("자동으로 채점할 수 있는 답을 찾지 못했어요. 같은 학습지인지, 문제 번호와 글씨가 선명한지 확인해 주세요.")
+    selected = st.multiselect("복습할 번호 · 잘못 읽은 번호는 빼거나 추가하세요",
+                              [r["번호"] for r in report], default=wrong, key="retry_" + run)
+    st.caption("선택한 원문제와 앞 자료를 새 학습지로 열어요. 사진과 쓴 답은 담지 않아요. 원본은 먼저 파일로 받아 두세요.")
+    if ws.lesson == "융합 미션" or any(re.search(r"앞 (문제|미션)|[0-9]+번( 문제)?에서", b.body) for b in ws.blocks):
+        st.info("앞 문제의 답이 필요한 경우 그 번호도 함께 골라 주세요. 복습지에서는 번호가 새로 매겨져요.")
+    if st.button("🎯 오답 클리닉 만들기", disabled=not selected):
+        set_worksheet(photo_check.retry_sheet(ws, selected))
+        ss.manual_answers = ss.answers_on = True
+        ss.last_req = None
+        st.rerun()
+
+
 def page_result() -> None:
     _repair_blocks()
     ws = current_worksheet()
+    if ss.get("result_view") == "photo":
+        photo_view(ws)
+        return
     if ss.get("result_view") == "illustration":
         handoff_panel(ws)
         return
@@ -3475,6 +3614,12 @@ def page_result() -> None:
         st.download_button("📱 태블릿·PC 직접 풀기 파일 받기", interactive_html, file_name=f"{filename}_직접풀기.html",
                            mime="text/html", type="primary", width="stretch",
                            help="인쇄 없이 태블릿·PC에서 직접 풀고 연습장에 끄적이면서 자동 채점해요. 인터넷 없이 열려요.")
+        if any(b.type in QUESTION_TYPES for b in ws.blocks):
+            st.download_button("⚔️ 가족 대결·협동 보스전 받기", family.family_game(ws),
+                               file_name=f"{filename}_가족게임.html", mime="text/html", width="stretch", on_click="ignore")
+            if st.button("📸 종이 학습지 사진 채점", key="open_photo", width="stretch"):
+                ss.result_view = "photo"
+                st.rerun()
         if st.button("🖥️ 한 문제씩 크게 보기", key="open_board_view", width="stretch"):
             ss.result_view = "board"
             st.rerun()

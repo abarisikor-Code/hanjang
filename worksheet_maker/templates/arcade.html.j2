@@ -1,0 +1,51 @@
+{% extends "family_base.html.j2" %}
+{% block style %}
+main{text-align:center}#face{font-size:clamp(2rem,8vw,4rem);margin:5vh 0;font-weight:900}
+#choices{display:grid;grid-template-columns:1fr 1fr;gap:12px}#choices button{font-size:clamp(1.2rem,5vw,2rem);min-height:12vh}
+#stats{justify-content:space-between;font-weight:bold}progress{width:100%;accent-color:#007667;height:16px}
+.fever{background:#ffebc6}.fever progress{accent-color:#ee7635}#feedback{min-height:2em;font-weight:bold}#combo{color:#b34e03}
+{% endblock %}
+{% block body %}
+<main class="panel"><span class="tag">한장　/　60초 콤보</span><h1>{{ title }}</h1>
+<div id="menu"><p id="message">60초 동안 몇 문제를 맞힐 수 있을까요?<br>3연속이면 불꽃, 5연속부터는 열정 모드!</p>
+<p id="record"></p><button class="primary wide" id="start">60초 시작</button></div>
+<section hidden id="play"><div class="row" id="stats"><span id="time"></span><span id="combo"></span><span id="score"></span></div>
+<progress max="60" id="meter"></progress><div id="face"></div><div id="choices"></div><p id="feedback" aria-live="polite"></p></section></main>
+<script>
+const cards={{ cards|tojson }},$=id=>document.getElementById(id),key='hanjang.speed.v1.'+{{ title|tojson }};
+let best=0,store=true,count,combo,peak,deadline,clock,deck,active;
+try{best=Number(localStorage.getItem(key))||0}catch{store=false}
+function record(){ $('record').textContent=store?'🏅 이 기기 최고 기록　'+best+'개':'이 브라우저에서는 기록이 이번 창에만 남아요.'}
+record();
+function shuffle(xs){let a=xs.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+function update(){
+ $('combo').textContent=(combo>=5?'🔥 열정 모드! ':combo>=3?'🔥 ':'')+combo+'연속';
+ document.body.classList.toggle('fever',combo>=5);$('score').textContent=count+'개 정답';
+}
+function draw(){
+ if(!deck.length)deck=shuffle(cards);
+ const card=deck.pop();$('face').textContent=card.q;$('choices').replaceChildren();
+ for(const choice of shuffle(card.choices)){
+   const b=document.createElement('button');b.textContent=choice;$('choices').append(b);
+   b.onclick=()=>{
+     if(!active||!b.isConnected||!tick())return;
+     if(choice===card.a){count++;combo++;peak=Math.max(peak,combo);$('feedback').textContent='정답! 잘하고 있어요.'}
+     else{combo=0;$('feedback').textContent=card.q+' → '+card.a+' · 다음에 다시 만나요.';deck.splice(Math.max(0,deck.length-5),0,card)}
+     update();draw()
+   }
+ }
+}
+function tick(){
+ const left=Math.max(0,(deadline-performance.now())/1000);
+ $('time').textContent=Math.ceil(left)+'초';$('meter').value=left;
+ if(left>0)return true;
+ active=false;clearInterval(clock);$('play').hidden=true;$('menu').hidden=false;
+ const win=count>best;best=Math.max(best,count);
+ try{best=Math.max(best,Number(localStorage.getItem(key))||0);localStorage.setItem(key,String(best))}catch{store=false}
+ $('message').textContent=(win?'🏆 신기록! ':'완주! ')+count+'개 정답 · 최고 '+peak+'연속';
+ $('start').textContent='한 번 더 도전';record();document.body.classList.remove('fever');return false
+}
+$('start').onclick=()=>{active=true;deck=[];count=combo=peak=0;deadline=performance.now()+60000;
+ $('menu').hidden=true;$('play').hidden=false;$('feedback').textContent='';tick();update();draw();clock=setInterval(tick,100)}
+</script>
+{% endblock %}
